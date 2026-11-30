@@ -8,195 +8,197 @@
   5,
   6,
   7,
-  8
+  8,
+  9,
+  10
  ],
  "source": {
-  "url": "https://cdn.bixi.com/wp-content/uploads/2026/02/DonneesOuvertes2026_0102030405060708.zip",
-  "file": "DonneesOuvertes2026_0102030405060708.zip",
-  "bytes": 369620796,
-  "lastModified": "Tue, 29 Sep 2026 17:54:43 GMT",
-  "etag": "\"1c4d49bee8ffb3f4c1c41e1f83e36da3\""
+  "url": "https://cdn.bixi.com/wp-content/uploads/2026/11/DonneesOuvertes2026_01020304050607080910.zip",
+  "file": "DonneesOuvertes2026_01020304050607080910.zip",
+  "bytes": 276641551,
+  "lastModified": "Mon, 30 Nov 2026 16:59:03 GMT",
+  "etag": "\"97ace5bec9a781d3c201bb241fd9910b\""
  },
- "generatedAt": "2026-10-08T17:20:13.826Z",
- "rows": 9504051,
- "trips": 9329149,
+ "generatedAt": "2026-11-30T22:45:29.837Z",
+ "rows": 13290299,
+ "trips": 13046073,
  "excluded": {
-  "short": 112485,
-  "long": 18004,
-  "invalid": 44413
+  "short": 163590,
+  "long": 24137,
+  "invalid": 56499
  },
  "firstDay": "2026-01-01",
- "lastDay": "2026-08-31",
+ "lastDay": "2026-10-31",
  "seasonFrom": "2026-04-08",
- "seasonDays": 146,
- "stations": 1321,
- "medianMin": 10.7,
- "medianKm": 1.56,
+ "seasonDays": 207,
+ "stations": 1323,
+ "medianMin": 10.4,
+ "medianKm": 1.53,
  "downhill": 0.553,
  "slopeShare": 0.81,
- "roundTrips": 0.026,
+ "roundTrips": 0.024,
  "busiestDay": {
   "date": "2026-07-17",
   "trips": 86056
  },
  "storyDay": {
-  "date": "2026-08-06",
-  "weekday": 3,
-  "trips": 82616,
+  "date": "2026-08-26",
+  "weekday": 2,
+  "trips": 81871,
   "percentile": 90,
   "peakHour": 17,
-  "peakTrips": 8136
+  "peakTrips": 9053
  },
  "windows": {
   "wake": {
-   "trips": 2461,
-   "downhill": 0.57,
-   "down": 1119,
-   "up": 845,
-   "medianKm": 1.65,
-   "medianMin": 9.1,
-   "meanDrop": -3.4,
+   "trips": 2685,
+   "downhill": 0.571,
+   "down": 1239,
+   "up": 932,
+   "medianKm": 1.73,
+   "medianMin": 9.4,
+   "meanDrop": -3.7,
    "topFrom": [
     "Mercier - Hochelaga-Maisonneuve",
+    "Verdun",
+    "Rosemont - La Petite-Patrie"
+   ],
+   "topTo": [
+    "Ville-Marie",
+    "Mercier - Hochelaga-Maisonneuve",
+    "Côte-des-Neiges - Notre-Dame-de-Grâce"
+   ],
+   "topFromStations": [
+    "Montcalm / Ontario",
+    "Ottawa / Young",
+    "Marquette / du Mont-Royal (sud)"
+   ],
+   "topToStations": [
+    "Place Gérald-Godin (Rivard)",
+    "Complexe Desjardins (St-Urbain / René-Lévesque)",
+    "Cathcart / Mansfield"
+   ]
+  },
+  "morning": {
+   "trips": 9734,
+   "downhill": 0.6,
+   "down": 4805,
+   "up": 3197,
+   "medianKm": 1.81,
+   "medianMin": 10.6,
+   "meanDrop": -4.6,
+   "topFrom": [
+    "Villeray—Saint-Michel—Parc-Extension",
     "Verdun",
     "Le Sud-Ouest"
    ],
    "topTo": [
-    "Mercier - Hochelaga-Maisonneuve",
-    "Côte-des-Neiges - Notre-Dame-de-Grâce",
-    "Verdun"
-   ],
-   "topFromStations": [
-    "du Mont-Royal / Clark",
-    "Faillon / St-Denis",
-    "Gauthier / Papineau"
-   ],
-   "topToStations": [
-    "Métro Mont-Royal (Place Gérald-Godin)",
-    "Cathcart / McGill College",
-    "Complexe Desjardins (St-Urbain / René-Lévesque)"
-   ]
-  },
-  "morning": {
-   "trips": 9190,
-   "downhill": 0.591,
-   "down": 4465,
-   "up": 3096,
-   "medianKm": 1.71,
-   "medianMin": 10.1,
-   "meanDrop": -4.4,
-   "topFrom": [
-    "Rosemont - La Petite-Patrie",
-    "Le Sud-Ouest",
-    "Côte-des-Neiges - Notre-Dame-de-Grâce"
-   ],
-   "topTo": [
     "Ville-Marie",
-    "Rosemont - La Petite-Patrie",
-    "Villeray—Saint-Michel—Parc-Extension"
+    "Côte-des-Neiges - Notre-Dame-de-Grâce",
+    "Mercier - Hochelaga-Maisonneuve"
    ],
    "topFromStations": [
     "du Mont-Royal / Clark",
     "Laurier / St-Denis",
-    "Métro Mont-Royal (Place Gérald-Godin)"
+    "Émile-Duployé / Sherbrooke"
    ],
    "topToStations": [
     "Square-Victoria (Viger)",
-    "du Mont-Royal / Clark",
-    "Métro Peel (de Maisonneuve / Stanley)"
+    "Métro Peel (de Maisonneuve / Stanley)",
+    "du Mont-Royal / Clark"
    ]
   },
   "lunch": {
-   "trips": 5340,
-   "downhill": 0.538,
-   "down": 2210,
-   "up": 1898,
-   "medianKm": 1.32,
-   "medianMin": 9,
-   "meanDrop": -1.9,
+   "trips": 7032,
+   "downhill": 0.546,
+   "down": 3036,
+   "up": 2520,
+   "medianKm": 1.42,
+   "medianMin": 9.9,
+   "meanDrop": -2.2,
    "topFrom": [
-    "Villeray—Saint-Michel—Parc-Extension",
+    "Côte-des-Neiges - Notre-Dame-de-Grâce",
     "Mercier - Hochelaga-Maisonneuve",
     "Rosemont - La Petite-Patrie"
    ],
    "topTo": [
-    "Villeray—Saint-Michel—Parc-Extension",
+    "Rosemont - La Petite-Patrie",
     "Le Plateau-Mont-Royal",
-    "Rosemont - La Petite-Patrie"
+    "Côte-des-Neiges - Notre-Dame-de-Grâce"
    ],
    "topFromStations": [
-    "Métro Mont-Royal (Place Gérald-Godin)",
+    "Laurier / de Brébeuf",
     "du Mont-Royal / Clark",
-    "Laurier / St-Denis"
+    "Place Gérald-Godin (Rivard)"
    ],
    "topToStations": [
-    "Métro Mont-Royal (Place Gérald-Godin)",
-    "de la Commune / Place Jacques-Cartier",
-    "Laurier / de Brébeuf"
+    "Laurier / de Brébeuf",
+    "Place Gérald-Godin (Rivard)",
+    "Marquette / du Mont-Royal (sud)"
    ]
   },
   "evening": {
-   "trips": 16980,
-   "downhill": 0.566,
-   "down": 7664,
-   "up": 5875,
-   "medianKm": 1.58,
-   "medianMin": 10.7,
-   "meanDrop": -2.6,
+   "trips": 18747,
+   "downhill": 0.546,
+   "down": 8174,
+   "up": 6803,
+   "medianKm": 1.64,
+   "medianMin": 11.4,
+   "meanDrop": -2,
    "topFrom": [
-    "Villeray—Saint-Michel—Parc-Extension",
-    "Rosemont - La Petite-Patrie",
-    "Le Plateau-Mont-Royal"
+    "Ville-Marie",
+    "Le Sud-Ouest",
+    "Rosemont - La Petite-Patrie"
    ],
    "topTo": [
-    "Villeray—Saint-Michel—Parc-Extension",
+    "Verdun",
     "Le Sud-Ouest",
-    "Le Plateau-Mont-Royal"
+    "Villeray—Saint-Michel—Parc-Extension"
    ],
    "topFromStations": [
-    "Métro Mont-Royal (Place Gérald-Godin)",
-    "Laurier / St-Denis",
-    "du Mont-Royal / Clark"
+    "Métro Peel (de Maisonneuve / Stanley)",
+    "Place Gérald-Godin (Rivard)",
+    "Laurier / St-Denis"
    ],
    "topToStations": [
-    "Jean-Langlois / Dufresne",
-    "Métro Mont-Royal (Place Gérald-Godin)",
-    "Ottawa / Young"
+    "Place Gérald-Godin (Rivard)",
+    "du Mont-Royal / Clark",
+    "de l'Esplanade / Rachel"
    ]
   },
   "night": {
-   "trips": 11222,
-   "downhill": 0.454,
-   "down": 4008,
-   "up": 4812,
-   "medianKm": 1.77,
-   "medianMin": 14,
-   "meanDrop": 1.6,
+   "trips": 6843,
+   "downhill": 0.531,
+   "down": 2888,
+   "up": 2547,
+   "medianKm": 1.61,
+   "medianMin": 10.9,
+   "meanDrop": -1,
    "topFrom": [
+    "Le Plateau-Mont-Royal",
     "Ville-Marie",
-    "Mercier - Hochelaga-Maisonneuve",
-    "Le Plateau-Mont-Royal"
+    "Le Sud-Ouest"
    ],
    "topTo": [
-    "Mercier - Hochelaga-Maisonneuve",
-    "Le Sud-Ouest",
-    "Ville-Marie"
+    "Le Plateau-Mont-Royal",
+    "Villeray—Saint-Michel—Parc-Extension",
+    "Rosemont - La Petite-Patrie"
    ],
    "topFromStations": [
-    "Jean-Langlois / Dufresne",
-    "de la Commune / Place Jacques-Cartier",
-    "Télé-Québec (René-Lévesque / de Lorimier"
+    "Place Gérald-Godin (Rivard)",
+    "Ste-Catherine / St-Laurent",
+    "Métro St-Laurent (de Maisonneuve / St-Laurent)"
    ],
    "topToStations": [
-    "Jean-Langlois / Dufresne",
-    "de la Commune / Place Jacques-Cartier",
-    "Télé-Québec (René-Lévesque / de Lorimier"
+    "Laurier / de Brébeuf",
+    "Métro St-Laurent (de Maisonneuve / St-Laurent)",
+    "Place Gérald-Godin (Rivard)"
    ]
   }
  },
  "pile": {
-  "gainers": 291,
-  "losers": 302,
-  "haulPerDay": 4183
+  "gainers": 301,
+  "losers": 317,
+  "haulPerDay": 4178
  }
 }

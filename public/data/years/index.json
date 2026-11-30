@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-10-09T16:21:59.543Z",
+ "generatedAt": "2026-11-30T22:45:08.850Z",
  "years": [
   {
    "year": 2014,
@@ -383,7 +383,7 @@
   },
   {
    "year": 2026,
-   "trips": 9329149,
+   "trips": 13046073,
    "partial": true,
    "months": [
     1,
@@ -393,23 +393,25 @@
     5,
     6,
     7,
-    8
+    8,
+    9,
+    10
    ],
-   "stationsActive": 1316,
-   "newStations": 140,
+   "stationsActive": 1321,
+   "newStations": 161,
    "peak": {
     "date": "2026-07-17",
     "trips": 86056,
     "weekday": 4
    },
-   "medianMin": 10.7,
+   "medianMin": 10.4,
    "memberShare": null,
-   "growth": 0.01,
-   "url": "https://cdn.bixi.com/wp-content/uploads/2026/02/DonneesOuvertes2026_0102030405060708.zip",
-   "etag": null,
+   "growth": -0.01,
+   "url": "https://cdn.bixi.com/wp-content/uploads/2026/11/DonneesOuvertes2026_01020304050607080910.zip",
+   "etag": "\"97ace5bec9a781d3c201bb241fd9910b\"",
    "pack": {
-    "file": "2026.71ffa62315.pack.gz",
-    "bytes": 422872
+    "file": "2026.0d10e0c53f.pack.gz",
+    "bytes": 541653
    }
   }
  ],
@@ -420,7 +422,7 @@
   "year": 2025
  },
  "summaries": {
-  "file": "summaries.99c2514f51.json",
-  "bytes": 64409
+  "file": "summaries.5225be3a52.json",
+  "bytes": 64722
  }
 }
