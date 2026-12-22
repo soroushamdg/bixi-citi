@@ -11,6 +11,9 @@
     "typecheck": "tsc --noEmit",
     "city:fetch": "tsx scripts/city/fetch-osm.ts",
     "city:build": "NODE_OPTIONS=--max-old-space-size=8192 tsx scripts/city/build-city.ts",
+    "ride:fetch": "NODE_USE_ENV_PROXY=1 tsx scripts/ride/fetch-mtl.ts",
+    "ride:build": "NODE_OPTIONS=--max-old-space-size=12288 tsx scripts/ride/build.ts",
+    "ride:shot": "node scripts/ride/shot.mjs",
     "history:aggregate": "NODE_OPTIONS=--max-old-space-size=8192 tsx scripts/history/aggregate.ts",
     "history:update": "tsx scripts/history/update.ts",
     "history:years": "NODE_OPTIONS=--max-old-space-size=12288 tsx scripts/history/years.ts"
@@ -31,6 +34,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "^0.186.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.0",
     "pbf": "^5.1.2",
