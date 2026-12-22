@@ -1,0 +1,3 @@
+[
+  { "what": "Body and clothes of the riders", "title": "MakeHuman base mesh, skeleton, body shapes, casual suits, shoes and skin", "author": "Data Collection AB, Joel Palmius, Jonas Hauquier and the MakeHuman community", "source": "MakeHuman, through the npm package ara3d-data and the makehumancommunity/makehuman repository", "url": "https://github.com/makehumancommunity/makehuman", "licence": "CC0 1.0", "used": "The rider in both views and the other cyclists, reshaped, refitted and compressed" }
+]

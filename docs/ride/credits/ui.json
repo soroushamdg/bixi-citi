@@ -1,0 +1,5 @@
+[
+  { "what": "Drawn plan of the city, minimap water and parks", "title": "OpenStreetMap", "author": "OpenStreetMap contributors", "source": "BBBike extract of Montréal", "url": "https://www.openstreetmap.org/copyright", "licence": "ODbL 1.0", "used": "The drawn plan on the first screen, and the minimap" },
+  { "what": "Display typeface", "title": "Unbounded", "author": "NaN and the Unbounded project authors", "source": "Google Fonts", "url": "https://fonts.google.com/specimen/Unbounded", "licence": "OFL 1.1", "used": "Headings and street names" },
+  { "what": "Text typeface", "title": "Geist", "author": "Vercel and Basement.studio", "source": "Google Fonts", "url": "https://fonts.google.com/specimen/Geist", "licence": "OFL 1.1", "used": "Everything else you read" }
+]

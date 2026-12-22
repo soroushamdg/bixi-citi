@@ -17,9 +17,64 @@ export const MAT = {
 } as const;
 export type Mat = (typeof MAT)[keyof typeof MAT];
 
+/**
+ * What the world shader (ride/modules/materials.ts) expects from each KIND.
+ * Shared rules
+ *   - Walls: u runs left → right seen from outside, v runs up (MeshWriter.quad and box do this). Metres unless said otherwise.
+ *   - Flat ground (road, alley, plaza, grass): uv = (x east, y north) tile-local metres, rand 0. Texture sizes divide 200 m, so tiles
+ *     join, and road paint finds the same asphalt. Sidewalks: u along the kerb, v away from it (slab joints every 1.5 m both ways).
+ *   - Tint multiplies the photographed texture, sRGB; 255 = as photographed. Layers `plain`, `metalPaint`, `woodPaint`, `stucco`,
+ *     `brickPainted`, `panel` are near white, so the tint is the colour you get. The others already have their real colour: tint gently.
+ *   - ao (color.a) darkens ambient light, not the sun; snow and rain also avoid places with ao < 0.45 (porches, under stairs).
+ *   - `rand` in style() is 0…1 and becomes an integer 0…255. To send an integer n, pass (n + 0.5) / 255.
+ *
+ * solid    rand: one value per building; shifts the texture and varies its tone a little, so neighbours differ. 0 = no shift.
+ *          extra: 0 normal, 1 = sheltered (never gets snow or rain).
+ * window   One quad per opening (sash, frame and muntins may be geometry in front). uv = metres from the pane's bottom-left corner.
+ *          extra = pane size: min(15, round(w / 0.2) − 1) | min(15, round(h / 0.2) − 1) << 4   (0.2…3.2 m; 0 = unknown, read as 1 × 1.6 m).
+ *          rand as integer = home * 4 + k: home 0…63 per dwelling (its windows light up together, same blinds and lamp colour),
+ *          k 0…3 tells its windows apart (room, furniture, how far the blind is down). Tint = glass tint, normally white. Layer ignored.
+ * shop     uv = metres; u from the left end of the whole shopfront, v from the shop's floor (a pane on a 0.5 m bulkhead starts at v = 0.5),
+ *          so shelves line up across panes. extra = index in TRADES. rand: one per shop. Tint = white. Lit by opening hours; "vacant" stays dark.
+ * glow     Tint = light colour; visible unlit by day. extra: 0 = standard lamp glass (night only); 1…200 = night only, strength extra / 20;
+ *          201…255 = always on (signals, OPEN signs), strength (extra − 200) / 10. rand unused.
+ * curtain  uv in CELLS, not metres: u = metres / module width (≈ 1.5), v = storeys from the base (integer = floor slab). rand per building.
+ *          Tint and layer = spandrel and mullions. extra = frame | glass << 2 | homes << 4:
+ *          frame 0 aluminium grid, 1 ribbon windows with opaque bands, 2 vertical fins, 3 flush glass; glass 0 neutral, 1 blue, 2 green, 3 bronze;
+ *          homes 1 = condo tower (lit like homes, curtains) instead of offices.
+ * facade   LOD 1: one quad per wall, layer and tint = wall material exactly as at LOD 0, rand = home base of the building (0…1).
+ *          uv = metres: u from the wall's left end, v from the ground-floor level (v < 0 = foundation, no windows).
+ *          extra = pattern | s << 4, pattern = STYLE value (below), storey height H = 2.6 + 0.2 s metres (s 0…15).
+ *          The shader puts one opening in each bay B × storey H, centred. So nothing is cut at the ends, stretch uv a little:
+ *          u end = B * max(1, round(length / B)), v end of the top storey = H * storeys; anything above that (parapet): a separate `solid` quad.
+ *          pattern  B (m)  window w × h, sill (m), look
+ *          0 plex            2.5   1.0 × 1.8  0.7   stone lintel and sill, white double hung; ground floor and up: one door in three bays
+ *          1 greystone       2.4   1.05 × 2.0 0.6   segmental arch, stone surround
+ *          2 brickRow        2.6   1.1 × 1.6  0.8   concrete sill
+ *          3 walkup          3.2   1.9 × 1.4  0.9   sliding window; every third bay a balcony door with dark rail
+ *          4 modernLow       3.0   1.8 × 1.7  0.7   dark frame
+ *          5 condo           3.4   2.6 × 2.2  0.3   dark frame, panel strip, balcony every other bay
+ *          6 towerGlass      1.5   use KIND.curtain; as a façade it is a plain glass grid
+ *          7 towerConcrete   3.0   2.0 × 1.6  0.8   slab line each storey
+ *          8 office          2.8   1.7 × 2.1  0.8   grouped, string course each storey, stone surround
+ *          9 oldMontreal     2.4   0.95 × 1.7 0.7   small casements, stone surround, some with shutters
+ *          10 industrial     4.0   2.9 × 2.4  0.8   steel sash with many panes, segmental arch
+ *          11 warehouse      6.0   high strip 4.6 × 0.8 near the top of the storey
+ *          12 civic          3.2   2.1 × 2.0  0.8   three lights, string course
+ *          13 church         4.5   1.4 × tall pointed arch, stained glass (one storey: H is the whole height, s = 15 → 5.6; stretch v)
+ *          14 shed           5.0   no windows; a garage door every bay
+ *          15 shopfront      3.8   ground floor of shops: 3.1 × 2.3 glass, sill 0.45, signboard above; one storey high, its own quad.
+ *          Rear walls: same style. Party walls: KIND.solid.
+ * paint    Layer = the road underneath (asphalt, asphaltWorn, …), uv = ground uv as above (NOT along the stroke), tint = paint colour.
+ *          Where the paint is worn off the shader draws that road, so no holes. extra = wear 0 (as new) … 255 (almost gone). rand 0.
+ *          The vertex shader pulls paint and signs towards the camera: lifting them 5 mm is enough against z-fighting.
+ * sign     uv = 0…1 in the runtime sign atlas. The module that owns the atlas sets `worldMaterial.userData.signAtlas.value = texture`
+ *          (rgba, sRGB, straight alpha). Letters lie over the tint (= board colour). extra = how brightly it is lit at night,
+ *          0 unlit … 255 bright box. Works at any size.
+ */
 export const KIND = {
   solid: 0,
-  /** window pane: the shader fakes a room behind it; `rand` picks the room, uv is 0…1 over the pane × its size in metres */
+  /** window pane: the shader fakes a room behind it */
   window: 1,
   /** shop window: a deeper, lit interior; `extra` = trade index */
   shop: 2,

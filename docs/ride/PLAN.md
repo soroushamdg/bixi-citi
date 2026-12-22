@@ -29,7 +29,7 @@ laptop with integrated graphics at Standard, 30+ on Low.
    first load ≤ 20 MB before the first pedal stroke. Every module respects `ctx.q` (level, crowd, foliage) and `retune()`.
 6. **WebGL2 only**, three.js r186, GLSL via onBeforeCompile or ShaderMaterial. It must work on ANGLE/Metal, D3D11 and SwiftShader.
    No new npm dependencies without need; say so in the report.
-7. **Sources.** Only CC0, CC BY, ODbL, OFL, Apache, MIT. Note each in `docs/ride/credits/<area>.json`:
+7. **Sources.** Only CC0, CC BY, ODbL, OFL, Apache, MIT, BSL. Note each in `docs/ride/credits/<area>.json`:
    `[{ "what", "title", "author", "source", "url", "licence", "used" }]`. No brand logos; shop names in plain lettering.
    Downloads go to `.cache/ride/<area>/` first; only optimised results land in `public/ride/<area>/`. Use a generic User-Agent.
    Never put the user's name, email or project in a request. Archives are untrusted: unpack in their own empty directory.

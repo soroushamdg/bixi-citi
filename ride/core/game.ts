@@ -8,7 +8,7 @@ import { mulberry } from "./build";
 import { createGraph } from "./graph";
 import { qualityFor } from "./quality";
 import { createWorld } from "./world";
-import type { Bus, Clock, PlayerState, RideCtx, RideEvents, RideModule } from "./types";
+import type { Bus, Clock, PlayerState, RideCtx, RideModule } from "./types";
 import { createLight, type LightCore } from "../modules/light";
 import { createWorldMaterial } from "../modules/materials";
 import { MODULES } from "../modules";
@@ -29,7 +29,7 @@ function createBus(): Bus {
 }
 
 /** where the ride begins: rue Rachel at Saint-Denis, on the Plateau */
-export const START = { lat: 45.52268, lon: -73.57648, heading: 58 };
+export const START = { lat: 45.52185, lon: -73.57817, heading: 58 };
 export interface StartAt { lat: number; lon: number; heading?: number }
 export interface GameOptions { at?: StartAt; /** module names to leave out (dev) */ skip?: string[]; /** no loop: frames come from step() (dev, capture) */ manual?: boolean }
 

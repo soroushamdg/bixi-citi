@@ -40,7 +40,18 @@ export type Surf = (typeof SURF)[keyof typeof SURF];
 export const PAVE = { asphalt: 0, concrete: 1, paver: 2, stone: 3, cobble: 4, brick: 5, gravel: 6 } as const;
 export type Pave = (typeof PAVE)[keyof typeof PAVE];
 
-export interface Surface { s: Surf; p: Pave; r: Flat[] }
+/**
+ * One polygon of ground. The build has already cut the polygons of a tile against each other, so they
+ * never overlap: draw them in any order, no depth offsets needed. What is in no polygon is SURF.none.
+ * Who won where sources overlapped, first to last: road, bikeway, alley, island, sidewalk (city survey),
+ * then from OSM path, water, pitch, sand, plaza, parking, rail, wood, grass.
+ * Levels: road, bikeway, alley, greenAlley, parking and rail lie at kerb-low; all else is up on the kerb.
+ */
+export interface Surface {
+  s: Surf; p: Pave; r: Flat[];
+  /** water only: its flat level, absolute, cm. The terrain under it keeps the height of the banks near the shore */
+  z?: number;
+}
 
 /** Architectural family, chosen by the build from year, storeys, use and neighbourhood. */
 export const STYLE = {
@@ -111,17 +122,22 @@ export const PROP = {
   lampCobra: 0,    // tall arm over the carriageway
   lampGlobe: 1,    // pedestrian lamp (Old Montréal, squares, Mount Royal)
   signal: 2,       // traffic light mast; heading faces oncoming traffic
-  streetSign: 3,   // corner post with name plates; `t` is "Rue A|Rue B"
-  stopSign: 4,
+  streetSign: 3,   // corner post with name plates; `t` is "rue A|rue B", heading = the way rue A runs
+  stopSign: 4,     // heading faces oncoming traffic
   noParking: 5,
   hydrant: 6, bench: 7, bin: 8, bikeRack: 9, busStop: 10, busShelter: 11,
   metro: 12,       // station entrance totem; `t` is the station
   planter: 13, utilityPole: 14, mailbox: 15, bollard: 16, table: 17, fountain: 18, statue: 19,
   cone: 20,        // the orange cone, Montréal's unofficial emblem
-  barrier: 21, playground: 22, mural: 23, picnic: 24, parkingMeter: 25, flag: 26,
+  barrier: 21, playground: 22,
+  mural: 23,       // middle of the painted wall at its foot, heading = out of the wall; `t` is "artist|year|wall width cm|height cm"
+  picnic: 24, parkingMeter: 25, flag: 26,
 } as const;
 export type PropKind = (typeof PROP)[keyof typeof PROP];
-/** heading in degrees clockwise from north */
+/**
+ * Heading in degrees clockwise from north. Lamps, hydrants, racks, shelters, benches, meters and posts face the
+ * carriageway (a lamp's arm reaches that way).
+ */
 export type RideProp = [kind: PropKind, x: number, y: number, heading: number, t?: string];
 
 export const MARK = {
@@ -135,7 +151,7 @@ export const MARK = {
   crossLines: 7,  // crosswalk of two lines
   bikeSymbol: 8,  // pts = position, then a point ahead
   sharrow: 9,
-  arrow: 10,
+  arrow: 10,      // pts = position, then a point ahead; a turn adds a third point off to its side
   diamond: 11,    // reserved bus/bike lane
   parkingT: 12,
   bikeCross: 13,  // green or elephant-foot crossing of a bikeway
