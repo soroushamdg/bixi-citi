@@ -200,7 +200,7 @@ export const WORLD_FRAG = /* glsl */ `
         vec3 pc = tint * (0.78 + 0.25 * nz.r) * (0.86 + 0.5 * clamp(dot(tex, vec3(1.3)), 0.0, 0.4));
         alb = mix(alb, pc, keep * 0.94); ro = mix(ro, 0.62, keep); nT.xy *= 1.0 - 0.6 * keep;
       }
-      rideSnowK = 0.0;
+      rideSnowK = ex < 1.5 || kind != 0 ? 0.0 : smoothstep(0.3, 0.62, ao); // raised ground is not ploughed (HOLDS in build/street/surfaces.ts)
       if (rideNight.z > 0.0) { float wet = 0.75 - 0.4 * c.r; alb *= 1.0 - 0.42 * wet; ro = mix(ro, 0.32, wet * 0.8); nT.xy *= 1.0 - wet * 0.6;
         // salt dries to a pale film wherever nobody drives
         alb = mix(alb, vec3(0.3, 0.3, 0.31), 0.3 * smoothstep(0.45, 0.75, nz.g + (c.g - 0.5) * 0.5));
@@ -233,7 +233,7 @@ export const WORLD_FRAG = /* glsl */ `
     } else if (layer == 18) me = 0.35;
     else if (layer == 28 || layer == 19) { nT.xy *= 0.6; if (layer == 19 && Nw.y > 0.97) rideSnowK *= 0.12; } // covers and drains are warm from below
     else if (layer == 11 || layer == 12) rideSnowK *= mix(1.7, 0.45, smoothstep(0.08, 0.32, tex.g)); // boots clear the tops, joints keep it
-    if (ex > 0.5 && kind == 0) rideSnowK = 0.0;
+    if (ex > 0.5 && ex < 1.5 && kind == 0) rideSnowK = 0.0;
   }
 
   if (kind == 5) {

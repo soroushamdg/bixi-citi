@@ -7,7 +7,7 @@ import { Drape } from "./drape";
 import { outlines, triangulate } from "./geom";
 import { look, m, noise, RAISED } from "./plan";
 import { fill } from "./raster";
-import { shade } from "./surfaces";
+import { HOLDS, shade } from "./surfaces";
 
 const PAINTED = 250, WET = 251;
 export function distant(b: BuildCtx, w: MeshWriter) {
@@ -35,7 +35,7 @@ export function distant(b: BuildCtx, w: MeshWriter) {
       const v = w.n;
       for (let i = 0; i < p.length; i += 2) {
         const x = p[i], y = p[i + 1], N = D.normal(x, y), X = x + ox, Y = y + oy;
-        shade(w, mat, col, 0.9 + 0.13 * noise(X / 23, Y / 23) + 0.035);
+        shade(w, mat, col, 0.9 + 0.13 * noise(X / 23, Y / 23) + 0.035, 1, up ? HOLDS : 0);
         w.vert(x, D.h(x, y) + lift, -y, N[0], N[1], N[2], x, y);
       }
       for (let i = 0; i < idx.length; i += 3) w.tri(v + idx[i], v + idx[i + 1], v + idx[i + 2]);

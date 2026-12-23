@@ -7,20 +7,22 @@ import { FLARE, type Frame, type Plan, type Poly, type Ramp, noise } from "./pla
 
 const tint: [number, number, number] = [0, 0, 0];
 /** style with a brightness factor; no allocation per vertex beyond the call */
-export const shade = (w: MeshWriter, mat: Mat, c: RGB, k: number, ao = 1) => {
+export const shade = (w: MeshWriter, mat: Mat, c: RGB, k: number, ao = 1, extra = 0) => {
   tint[0] = Math.min(255, c[0] * k); tint[1] = Math.min(255, c[1] * k); tint[2] = Math.min(255, c[2] * k);
-  w.style(mat, tint, { ao });
+  w.style(mat, tint, { ao, extra });
 };
 
+/** `extra` of raised ground: snow stays on it even where it is paved like a road, since no plough comes by */
+export const HOLDS = 2;
 /** paved surfaces laid in slabs or rows that should run with the street */
 const LAID = (q: Poly) => q.mat === MAT.sidewalk || q.mat === MAT.paver || q.mat === MAT.cobble || q.mat === MAT.granite;
 
-export function layFace(P: Plan, w: MeshWriter, rings: Ring[], mat: Mat, col: RGB, lift: number | ((x: number, y: number) => number), f: Frame | null) {
+export function layFace(P: Plan, w: MeshWriter, rings: Ring[], mat: Mat, col: RGB, lift: number | ((x: number, y: number) => number), f: Frame | null, extra = 0) {
   triangulate(rings, (p, idx) => {
     const base = w.n, D = P.D;
     for (let i = 0; i < p.length; i += 2) {
       const x = p[i], y = p[i + 1], N = D.normal(x, y);
-      shade(w, mat, col, P.tone(x, y));
+      shade(w, mat, col, P.tone(x, y), 1, extra);
       const u = f ? x * f.dx + y * f.dy : x, v = f ? x * f.nx + y * f.ny - f.off : y;
       w.vert(x, D.h(x, y) + (typeof lift === "number" ? lift : lift(x, y)), -y, N[0], N[1], N[2], u, v);
     }
@@ -42,7 +44,7 @@ export function surfaces(P: Plan, w: MeshWriter) {
           // slabs count from the kerb of the street, or from any edge where there is no street
           f = (P.near(x, y, 7, street) ?? P.near(x, y, 24))?.f ?? null;
         }
-        layFace(P, w, r, q.mat, q.tint, lift, f);
+        layFace(P, w, r, q.mat, q.tint, lift, f, q.up ? HOLDS : 0);
       });
     if (!q.up) { draw(q.rings, 0); continue; }
     let parts: Ring[][] = [q.rings];
