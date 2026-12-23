@@ -136,6 +136,7 @@ void main() {
     // the nearest thing around decides the movement, so that outlines travel with it
     if (abs(x) == abs(y)) { highp float t = metres(texelFetch(tDepth, q, 0).r); if (t < z) { z = t; near = o; } }
   }
+  highp float close = z;
   vec3 c = sum / ws, mean = m1 / wm, dev = sqrt(max(m2 / wm - mean * mean, vec3(0.0)));
   if (uAO > 0.0) {
     // sunlit surfaces keep more of their light: contact shade is about the sky
@@ -149,7 +150,10 @@ void main() {
   highp vec2 go = h.xy / h.w * 0.5 + 0.5 - at, uv = vUv + go;
   float run = clamp(length(go * uSize.zw) * 0.25, 0.0, 1.0);
   float keep = 1.0 - mix(0.07, 0.12, run) * clamp(ws * 0.8, 0.08, 1.0);
+  if (own) keep = min(keep, 0.84); // legs, wheels and the digits on the screen change within their box
   if (h.w <= 0.0 || uv != clamp(uv, vec2(0.0), vec2(1.0)) || uFresh > 0.5) keep = 0.0;
+  // something nearer stood here a moment ago and moved off: its colour says nothing about what it hid
+  if (run > 0.0 && keep > 0.0) { highp float was = texelFetch(tHist, ivec2(uv * uSize.zw), 0).a; keep *= 1.0 - run * smoothstep(0.1, 0.25, 1.0 - was / max(h.w, 0.01)); }
   // a small drawing has too few samples for a pixel without a past: take the smooth average there
   float rough = clamp((grow.x - 1.0) * 2.0, 0.0, 1.0);
   if (keep <= 0.0) c = mix(c, mean, rough);
@@ -160,7 +164,7 @@ void main() {
     c = mix(mix(c, mean, rough * clamp(over - 1.0, 0.0, 1.0)), old, keep);
   }
   c = from(c);
-  gl_FragColor = vec4(c.r >= 0.0 && c.r < 1e5 ? c : vec3(0.0), 1.0);
+  gl_FragColor = vec4(c.r >= 0.0 && c.r < 1e5 ? c : vec3(0.0), min(close, 6e4));
 }`;
 
 /** one gather pass over a golden-angle disc; blurred things in front bleed over, sharp ones do not */

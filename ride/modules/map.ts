@@ -156,7 +156,7 @@ export const createMap: ModuleFactory = (ctx) => {
   let moved = 0, downAt = 0, turning = false;
   const onDown = (ev: PointerEvent) => {
     if (mode !== "map" && mode !== "up") return;
-    canvas.setPointerCapture(ev.pointerId);
+    try { canvas.setPointerCapture(ev.pointerId); } catch { /* it has gone up already */ }
     fingers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (fingers.size === 1) { moved = 0; downAt = performance.now(); turning = ev.button === 2 || ev.ctrlKey || ev.shiftKey; } else moved = 99;
     canvas.style.cursor = "grabbing";

@@ -151,7 +151,7 @@ export const WORLD_FRAG = /* glsl */ `
     bool paint = kind == 6, winter = paint && rnd > 0.5; // rand 1: ploughed road, 2: the bank beside it (build/street/winter.ts)
     bool flatG = abs(Nw.y) > 0.6;
     vec2 off = rnd > 0.5 && kind != 6 ? vec2(h1(rnd), h1(rnd + 7.3)) : vec2(0.0);
-    vec2 p = uv * vec2(wL.x, -wL.x) + off, gx = dx * vec2(wL.x, -wL.x), gy = dy * vec2(wL.x, -wL.x);
+    vec2 p = uv * vec2(wL.x, -wL.x) + off, gx = dx * vec2(wL.x, -wL.x) * rideMip, gy = dy * vec2(wL.x, -wL.x) * rideMip;
     vec3 tex = layerAt(p, gx, gy);
     vec4 nz = vec4(textureGrad(rideNoise, vRideW.xz * 0.021, dx * 0.021, dy * 0.021)); // slow variation over the ground
     // far away this reads one flat texel per layer: cheap, and no line on the ground where detail would start
@@ -441,7 +441,7 @@ export const WORLD_FRAG = /* glsl */ `
     float k = ex < 0.5 ? 1.0 : ex < 200.5 ? ex / 20.0 : (ex - 200.0) / 10.0;
     alb = tint * 0.75; ro = 0.35; em = tint * k * (ex > 200.5 ? 0.9 / max(0.35, rideNight.x * 2.0) : rideNight.y); rideSnowK = 0.0;
   } else if (kind == 7) {
-    vec4 a = textureGrad(uSign, uv, dx, dy);
+    vec4 a = textureGrad(uSign, uv, dx * rideMip, dy * rideMip);
     alb = mix(tint, a.rgb, a.a); ro = 0.5; rideSnowK = 0.0;
     em = alb * (ex / 255.0) * rideNight.y * 0.75;
   }

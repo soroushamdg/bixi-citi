@@ -210,12 +210,12 @@ export const createPeople: ModuleFactory = (ctx) => {
       for (let i = 0; i < walks.list.length; i++) {
         const w = walks.list[i]; w.far = Math.hypot(w.x - e.x, w.z - e.z);
         if (w.mode === 3) movers.add(w.x, w.z, Math.sin(w.heading) * w.v, -Math.cos(w.heading) * w.v, 2);
-        if (Math.abs(w.x - p.x) < 18 && Math.abs(w.z - p.z) < 18) world.body(FOOT + i, "person", w.x, w.z, w.heading, 0.2, 0.25);
+        if (Math.abs(w.x - p.x) < 25 && Math.abs(w.z - p.z) < 25) world.body(FOOT + i, "person", w.x, w.z, w.heading, 0.2, 0.25);
       }
       for (let i = 0; i < bikes.list.length; i++) {
         const c = bikes.list[i]; c.far = Math.hypot(c.x - e.x, c.z - e.z);
         movers.add(c.x, c.z, Math.sin(c.heading) * c.v, -Math.cos(c.heading) * c.v, 1);
-        if (Math.abs(c.x - p.x) < 18 && Math.abs(c.z - p.z) < 18) world.body(WHEEL + i, "person", c.x, c.z, c.heading, 0.85, 0.25);
+        if (Math.abs(c.x - p.x) < 45 && Math.abs(c.z - p.z) < 45) world.body(WHEEL + i, "person", c.x, c.z, c.heading, 0.85, 0.25);
       }
       const t = tiles.get(tileKey(Math.floor(p.x / 200), Math.floor(-p.z / 200)));
       if (t) for (let i = 0; i < t.still.length; i++) { const s = t.still[i]; if (Math.abs(s.x - p.x) < 12 && Math.abs(s.z - p.z) < 12 && s.need <= presence(s.why, clock.minute, ctx.season())) world.body(STILL + i, "person", s.x, s.z, s.heading, 0.2, 0.25); }

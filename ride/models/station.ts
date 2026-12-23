@@ -184,10 +184,20 @@ export class PanelAtlas {
     light?.setup(m, { snow: false });
   }
   rect(slot: number): [number, number, number, number] { const e = 1 / 1024; return [(slot % this.cols) / this.cols + e, Math.floor(slot / this.cols) / 2 + e, 1 / this.cols - 2 * e, 0.5 - 2 * e]; }
-  /** paint one panel and put it on the graphics card */
-  paint(slot: number, draw: (g: G2, w: number, h: number) => void) {
-    this.g.setTransform(1, 0, 0, 1, 0, 0);
-    draw(this.g, SW, SH);
+  private job: { slot: number; steps: Generator<void>; done?: () => void } | null = null;
+  get busy() { return !!this.job; }
+  /** paint one panel, then put it on the graphics card; work() does it bit by bit */
+  paint(slot: number, draw: (g: G2, w: number, h: number) => Generator<void>, done?: () => void) {
+    this.g.reset();
+    this.job = { slot, steps: draw(this.g, SW, SH), done };
+  }
+  /** go on for about `ms`; the upload gets a turn of its own */
+  work(ms: number) {
+    const j = this.job, t0 = performance.now();
+    if (!j) return;
+    do { if (j.steps.next().done) { this.job = null; this.send(j.slot); j.done?.(); return; } } while (performance.now() - t0 < ms);
+  }
+  private send(slot: number) {
     const t = new THREE.CanvasTexture(this.cv);
     t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.generateMipmaps = false;
     this.renderer.copyTextureToTexture(t, this.texture, null, new THREE.Vector2((slot % this.cols) * SW, Math.floor(slot / this.cols) * SH));

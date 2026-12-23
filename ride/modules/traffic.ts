@@ -183,7 +183,7 @@ export const createTraffic: ModuleFactory = (ctx): Traffic => {
         c.far = Math.hypot(c.x - eye.x, c.z - eye.z);
         if (c.far > 70) continue;
         const back = c.shape.L / 2 - c.shape.fo, x = c.x - c.hx * back, z = c.z - c.hz * back;
-        if (c.far < 40) world.body(MOVING + c.id, "car", x, z, Math.atan2(c.hx, -c.hz), c.shape.L / 2, c.shape.W / 2);
+        if (c.far < 70) world.body(MOVING + c.id, "car", x, z, Math.atan2(c.hx, -c.hz), c.shape.L / 2, c.shape.W / 2);
         if (audio && c.leaving <= 0.8) { pos.set(x, p.y + 0.6, z); vel.set(c.hx * c.v, 0, c.hz * c.v); audio.car(c.id, pos, vel, SPECS[c.kind].sound); }
       }
       const u0 = Math.floor((p.x - 22) / 200), u1 = Math.floor((p.x + 22) / 200), w0 = Math.floor((-p.z - 22) / 200), w1 = Math.floor((-p.z + 22) / 200);

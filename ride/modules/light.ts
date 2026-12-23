@@ -76,7 +76,7 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
     rideFogSun: { value: new THREE.Vector3() }, rideFogSide: { value: new THREE.Vector3() }, rideFogAnti: { value: new THREE.Vector3() }, rideFogB: { value: new THREE.Vector4() },
     rideFieldNear: { value: new THREE.Vector4(0, 0, 1 / NEAR_M, 0) }, rideFieldFar: { value: new THREE.Vector4(0, 0, 1 / FAR_M, 0) },
     rideLampA: { value: field.textures[0] }, rideLampB: { value: field.textures[1] }, rideNoise: { value: noise.texture },
-    rideBeamP: { value: new THREE.Vector4() }, rideBeamD: { value: new THREE.Vector4() }, rideShadowTexel: { value: new THREE.Vector4(1, 1, 1, 1) }, rideLow: { value: 0 }, rideDith: { value: new THREE.Vector2() },
+    rideBeamP: { value: new THREE.Vector4() }, rideBeamD: { value: new THREE.Vector4() }, rideShadowTexel: { value: new THREE.Vector4(1, 1, 1, 1) }, rideLow: { value: 0 }, rideMip: { value: 1 }, rideDith: { value: new THREE.Vector2() },
   };
 
   /* ---------- sun and its shadow maps ---------- */
@@ -359,7 +359,7 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
     near.length = 0;
     for (const o of (ctx.world as WorldCore).bodies.values()) {
       const s = pose(o.id, o.x, ctx.world.groundY(o.x, o.z), o.z, Math.atan2(o.s, o.c), 0, 0), car = o.kind === "car";
-      if (s.moved) near.push({ p: s, hw: o.hw + (car ? 0.15 : 0.25), hh: car ? 1.75 : 1.05, hl: o.hl + (car ? 0.1 : 0.3) });
+      if (s.moved) near.push({ p: s, hw: o.hw + (car ? 0.15 : 0.08), hh: car ? 1.75 : 1.05, hl: o.hl + (car ? 0.1 : 0.22) });
     }
     near.sort((a, b) => a.p.d - b.p.d); near.length = Math.min(near.length, MOVERS);
     near.unshift({ p: pose(-1, p.pos.x, p.pos.y, p.pos.z, p.heading, p.lean, p.pitch + p.wheelie), hw: 0.6, hh: 1.1, hl: 1.25 });
@@ -378,7 +378,7 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
   const soft = /swiftshader|llvmpipe|software/i.test(String(gl.getParameter(gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)));
   const TQ = gl.getExtension("EXT_disjoint_timer_query_webgl2") as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
   const queries: WebGLQuery[] = [], free: WebGLQuery[] = [];
-  let gpuMs = 0, timing: WebGLQuery | null = null, lateT = 0, spoilt = 0;
+  let gpuMs = 0, every = 0, timing: WebGLQuery | null = null, lateT = 0, spoilt = 0;
   const steer = () => {
     if (ctx.q.level === "film") { self.scale = 1; return; }
     if (soft) return;
@@ -395,9 +395,13 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
       lateT = ctx.clock.realDt > 0.0215 ? Math.min(1, lateT + ctx.clock.realDt) : Math.max(0, lateT - ctx.clock.realDt * 0.7);
       gpuMs = lateT > 0.7 ? 16 : lateT < 0.05 ? 10.4 : 12.5;
     }
+    // the card works on several frames at once and its clock counts the waiting too, so a frame never costs more than the time
+    // from one to the next. On a fast screen that alone tells; on a 60 Hz one the clock says how much is left
+    every += (Math.min(ctx.clock.realDt * 1000, 60) - every) * 0.06;
+    const cost = TQ ? Math.min(gpuMs, every) : gpuMs;
     // hold between the two lines, so it settles instead of breathing
     // far over the line it takes bigger steps
-    if (gpuMs > 13.5) self.scale = Math.max(0.5, self.scale - 0.0035 * Math.min(6, (gpuMs / 13.5) ** 3)); else if (gpuMs > 0 && gpuMs < 10.5) self.scale = Math.min(1, self.scale + 0.0012);
+    if (cost > 13.5) self.scale = Math.max(0.5, self.scale - 0.0035 * Math.min(6, (cost / 13.5) ** 3)); else if (cost > 0 && cost < 11) self.scale = Math.min(1, self.scale + 0.0012);
   };
 
   /* ---------- hour ---------- */
@@ -427,7 +431,7 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
       ambientSH(lut, alt, az, b, nt, cloud, sun, sh);
       // a little more sky than nature gives: a screen cannot show what the eye adapts to
       // and less blue, as a camera balanced for shade would have it
-      shV.forEach((v, i) => { const y = 0.3 * sh[i * 3] + 0.59 * sh[i * 3 + 1] + 0.11 * sh[i * 3 + 2]; v.set(sh[i * 3], sh[i * 3 + 1], sh[i * 3 + 2]).lerp(c3.setScalar(y), 0.4 * (1 - smooth(0.12, -0.02, alt))).multiplyScalar(1.6 - 0.35 * nt); });
+      shV.forEach((v, i) => { const y = 0.3 * sh[i * 3] + 0.59 * sh[i * 3 + 1] + 0.11 * sh[i * 3 + 2]; v.set(sh[i * 3], sh[i * 3 + 1], sh[i * 3 + 2]).lerp(c3.setScalar(y), 0.4 * (1 - smooth(0.12, -0.02, alt))).multiplyScalar(1.6); });
       const moon = smooth(-0.07, -0.2, alt), day = alt > -0.075;
       const c = suns[0].color;
       if (day) { c.setRGB(sun[0], sun[1], sun[2]); sunDir.copy(sunTrue); if (sunDir.y < 0.02) { sunDir.y = 0.02; sunDir.normalize(); } } else { c.setRGB(0.055 * moon, 0.075 * moon, 0.125 * moon); sunDir.copy(moonDir); }
@@ -521,7 +525,7 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
       const smoothed = !!(past && next), P = camera.projectionMatrix;
       const J = taa.uniforms.uJit.value as THREE.Vector2, [jx, jy] = smoothed ? jit[frames % (k < 0.8 ? 16 : 8)] : [0, 0];
       frames++;
-      J.set(jx, jy); U.rideDith.value.set(1, 1).multiplyScalar(smoothed ? (frames % 32) * 5.588238 : 0);
+      J.set(jx, jy); U.rideMip.value = smoothed ? k * 0.8 : 1; U.rideDith.value.set(1, 1).multiplyScalar(smoothed ? (frames % 32) * 5.588238 : 0);
       plain.copy(P); nowPV.copy(P).multiply(camera.matrixWorldInverse);
       P.elements[8] -= (2 * jx) / w; P.elements[9] -= (2 * jy) / h;
       renderer.render(scene, camera);

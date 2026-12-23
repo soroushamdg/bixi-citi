@@ -54,7 +54,7 @@ export const createLandmarks: ModuleFactory = (ctx) => {
       // lamps stand at the foot every few metres: pools side by side, ledges bright from below and dark on top
       float floodAt(vec3 n, int kind) { if (kind != 0 && kind != 5) return 0.0; float s = dot(vRideW.xz, normalize(vec2(-n.z, n.x) + 1e-4)); return 0.15 * clamp(0.75 - n.y, 0.12, 1.4) * (0.72 + 0.28 * cos(s * 0.9)); }`);
     // letters stand free: what is not paint is air. Tubes shine by themselves, a lit dial only as strongly as its board
-    q = swap(q, "vec4 a = textureGrad(uSign, uv, dx, dy);", "vec4 a = textureGrad(uSign, uv, dx, dy); if (rnd > 128.0 && a.a < 0.5) discard;");
+    q = swap(q, "vec4 a = textureGrad(uSign, uv, dx * rideMip, dy * rideMip);", "vec4 a = textureGrad(uSign, uv, dx * rideMip, dy * rideMip); if (rnd > 128.0 && a.a < 0.5) discard;");
     q = swap(q, "totalEmissiveRadiance += em;", "totalEmissiveRadiance += em * (kind == 7 && ex > 254.0 ? 5.0 : 1.0) + alb * pow(max(vFlood.rgb, vec3(0.0)), vec3(2.2)) * vFlood.a * rideNight.y * ao * floodAt(Nw, kind);");
     s.fragmentShader = q;
   });

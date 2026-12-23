@@ -18,6 +18,7 @@ uniform highp vec4 rideFieldNear, rideFieldFar; // centre x, z, 1 / size, on
 uniform sampler2D rideLampA, rideLampB, rideNoise;
 uniform highp vec4 rideBeamP, rideBeamD; // position and range; direction and strength
 uniform highp vec2 rideDith; // moves the dither patterns from frame to frame, so that they average out over time
+uniform float rideMip; // pictures are read as finely as the finished image can show, not as coarsely as the scene is drawn
 uniform float rideLow; // 1 on the lowest setting: fewer lookups
 uniform vec4 rideShadowTexel; // world size of a texel per cascade
 

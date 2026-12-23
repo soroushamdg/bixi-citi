@@ -13,7 +13,7 @@ const mapApi = () => runtime.getState().ride?.ctx.get<Partial<MapApi>>("map");
 
 /** Names pinned to the city. React only hears about it when the set of names changes; positions go straight to the DOM. */
 function Labels({ choose }: { choose: (key: string) => void }) {
-  const box = useRef<HTMLDivElement>(null), [set, setSet] = useState<MapLabel[]>([]);
+  const box = useRef<HTMLDivElement>(null), press = useRef<{ id: number; x: number; y: number } | null>(null), [set, setSet] = useState<MapLabel[]>([]);
   useEffect(() => {
     let raf = 0, ids = "";
     const tick = () => {
@@ -31,8 +31,15 @@ function Labels({ choose }: { choose: (key: string) => void }) {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, []);
+  // a drag may begin on a name: hand it to the map, which then keeps the pointer
+  const drag = (e: React.PointerEvent) => {
+    const p = press.current;
+    if (!p || p.id !== e.pointerId || Math.hypot(e.clientX - p.x, e.clientY - p.y) < 5) return;
+    press.current = null;
+    runtime.getState().ride?.ctx.canvas.dispatchEvent(new PointerEvent("pointerdown", { pointerId: p.id, pointerType: e.pointerType, button: 0, buttons: 1, clientX: p.x, clientY: p.y }));
+  };
   // the same places are in the list, in reading order: these stay out of the tab order
-  return <div ref={box} className="rd-labels" aria-hidden="true" onWheel={(e) => { runtime.getState().ride?.ctx.canvas.dispatchEvent(new WheelEvent("wheel", e.nativeEvent)); }}>{set.map((l) => <button key={l.key} type="button" tabIndex={-1} data-on={l.on} onClick={() => choose(l.key)}><span>{l.name}</span></button>)}</div>;
+  return <div ref={box} className="rd-labels" aria-hidden="true" onPointerDown={(e) => { press.current = e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null; }} onPointerUp={() => { press.current = null; }} onPointerMove={drag} onWheel={(e) => { runtime.getState().ride?.ctx.canvas.dispatchEvent(new WheelEvent("wheel", e.nativeEvent)); }}>{set.map((l) => <button key={l.key} type="button" tabIndex={-1} data-on={l.on} onClick={() => choose(l.key)}><span>{l.name}</span></button>)}</div>;
 }
 
 export default function CityMap() {

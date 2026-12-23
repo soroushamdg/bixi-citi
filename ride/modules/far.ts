@@ -30,7 +30,7 @@ export interface FarApi {
 }
 const R_FINE = { low: 1200, standard: 1700, high: 2300, film: 3200 }, STEPS = { low: 0, standard: 9, high: 12, film: 13 }, BAND = 180;
 /** from above there is no street to draw, so the near blocks may reach farther */
-const R_MAP = { low: 2200, standard: 4000, high: 6000, film: 8000 };
+const R_MAP = { low: 2200, standard: 4000, high: 5000, film: 8000 };
 /** places in the world material (shaders/world.ts) where the distance adds its own */
 const GOODS = "/** goods on boards;", LAYER = "int layer = int(wMat.x + 0.5);";
 const AIR = "gl_FragColor.rgb = rideAir(max(gl_FragColor.rgb, vec3(0.0)), vRideW);";
@@ -93,7 +93,8 @@ export const createFar: ModuleFactory = (ctx) => {
   const addCoarse = (chunks: FarChunk[]) => {
     const nv = chunks.reduce((s, c) => s + c.mesh.position.length / 3, 0), ni = chunks.reduce((s, c) => s + c.mesh.index.length, 0), m4 = new THREE.Matrix4();
     const b = new THREE.BatchedMesh(chunks.length, nv, ni, wallMat(false));
-    b.name = "far-coarse"; b.sortObjects = false; b.frustumCulled = false; b.receiveShadow = true;
+    b.name = "far-coarse"; b.renderOrder = 2; // near before far, land last: what is covered is never shaded
+    b.sortObjects = false; b.frustumCulled = false; b.receiveShadow = true;
     for (const c of chunks) {
       const g = farGeometry(c), id = b.addInstance(b.addGeometry(g));
       b.setMatrixAt(id, m4); g.dispose();
@@ -174,10 +175,10 @@ export const createFar: ModuleFactory = (ctx) => {
       if (!f) return;
       f.asked = false;
       f.mesh = new THREE.Mesh(farGeometry(d.chunk), fineMat!);
-      f.mesh.name = `far-fine@${f.u},${f.w}`; f.mesh.receiveShadow = true; f.mesh.matrixAutoUpdate = false; root.add(f.mesh);
+      f.mesh.name = `far-fine@${f.u},${f.w}`; f.mesh.renderOrder = 1; f.mesh.receiveShadow = true; f.mesh.matrixAutoUpdate = false; root.add(f.mesh);
     } else if (d.kind === "land") {
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(d.position, 3)); g.setAttribute("normal", new THREE.BufferAttribute(d.normal, 3)); g.setIndex(new THREE.BufferAttribute(d.index, 1));
-      const m = new THREE.Mesh(g, landMat()); m.name = "far-land"; m.frustumCulled = false; m.receiveShadow = true; m.matrixAutoUpdate = false; m.visible = maps; root.add(m);
+      const m = new THREE.Mesh(g, landMat()); m.name = "far-land"; m.renderOrder = 3; m.frustumCulled = false; m.receiveShadow = true; m.matrixAutoUpdate = false; m.visible = maps; root.add(m);
     } else if (d.kind === "high") {
       const n = Math.round(HIGH.w / HIGH.m), t = tex(d.data, n, n); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true;
       U.farHigh.value = t; retune();

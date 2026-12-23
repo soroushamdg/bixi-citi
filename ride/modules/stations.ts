@@ -204,16 +204,16 @@ export const createStations: ModuleFactory = (ctx): Stations => {
   const slots: Array<Site | null> = Array.from({ length: atlas.slots }, () => null);
   let nextPaint = 0;
   const print = () => {
-    if (clock.real < nextPaint) return;
+    if (atlas.busy || clock.real < nextPaint) return;
     let best: Site | null = null;
     for (const q of sites) if (q.ready && q.slot < 0 && q.d < 130 && (!best || q.d < best.d)) best = q;
     if (!best) return;
     // slot 0 is the plain board everyone else shows
     let s = slots.findIndex((q, i) => i > 0 && !q);
     if (s < 0) { s = 1; for (let i = 2; i < slots.length; i++) if (slots[i]!.d > slots[s]!.d) s = i; if (slots[s]!.d < best.d + 20) return; slots[s]!.slot = -1; }
-    slots[s] = best; best.slot = s; nextPaint = clock.real + 0.35; dirty = true;
-    const st = best.s;
-    atlas.paint(s, (g, w, h) => drawPanel(g, w, h, st, ctx.graph, world.tiles(), feed.getState().stations));
+    slots[s] = best; nextPaint = clock.real + 0.35; dirty = true;
+    const st = best.s, q = best;
+    atlas.paint(s, (g, w, h) => drawPanel(g, w, h, st, ctx.graph, world.tiles(), feed.getState().stations), () => { if (slots[s] === q) q.slot = s; dirty = true; });
   };
 
   /* ---------- gather what is near the eye ---------- */
@@ -442,7 +442,7 @@ export const createStations: ModuleFactory = (ctx): Stations => {
       return false;
     },
     async init(progress) {
-      atlas.paint(0, (g, w, h) => drawPanel(g, w, h, null, ctx.graph, [], []));
+      atlas.paint(0, (g, w, h) => drawPanel(g, w, h, null, ctx.graph, [], [])); atlas.work(1e9);
       const f = startFeed(onPulse);
       stop = f.stop;
       let was = -1;
@@ -464,6 +464,7 @@ export const createStations: ModuleFactory = (ctx): Stations => {
       if (stage && (stage.t -= dt) <= 0) { const { next } = stage; stage = null; next(); }
       // /ride?station=ID starts at its dock
       if (!asked && runtime.getState().ride) { asked = true; const q = new URLSearchParams(location.search), id = q.get("station"); if (id && !q.get("trip")) void dockAt(id); }
+      atlas.work(1.5);
       if ((check -= clock.realDt) <= 0) {
         check = 0.15;
         for (const q of sites) { q.d = q.ready ? Math.max(0, Math.hypot(q.layout!.x - x, q.layout!.z - z) - q.rack.length * 0.18) : Math.hypot(q.s.x - x, q.s.z - z); if (q.settleAt > 0 && clock.real > q.settleAt && q.ready) { q.settleAt = Infinity; even(q); } }
