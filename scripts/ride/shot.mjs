@@ -4,7 +4,7 @@
  *
  *   node scripts/ride/shot.mjs [--size 1280x720] [--at lat,lon,heading] [--set '{"minute":1260,"season":"winter"}']
  *                              [--skip traffic,people] [--out dir] [--entry file.ts] steps…
- * steps: step:N[,dt]  sim:N[,dt]  look:lat,lon,up,heading[,pitch[,fov]]  go:lat,lon,heading  shot:name
+ * steps: step:N[,dt]  sim:N[,dt]  look:lat,lon,up,heading[,pitch[,fov]]  go:lat,lon,heading  shot:name  roll:name[,n]
  *        eval:js (prints the result)  down:Key  up:Key  press:Key  set:{json settings}  wait:ms
  * Pictures land in .cache/shots/ride/ (jpg). `stats` prints draw calls and triangles of the last frame.
  */
@@ -106,11 +106,17 @@ try {
     else if (k === "up") await page.keyboard.up(v);
     else if (k === "press") await page.keyboard.press(v);
     else if (k === "wait") await page.waitForTimeout(+v);
-    else if (k === "shot") {
+    else if (k === "shot" || k === "roll") {
       // redraw and read back in one task: the drawing buffer is not preserved
-      const url = await page.evaluate(() => { globalThis.ctx.light.render(); return globalThis.ctx.canvas.toDataURL("image/jpeg", 0.9); });
-      writeFileSync(`${opt.out}/${v}.jpg`, Buffer.from(url.split(",")[1], "base64"));
-      log(`${opt.out}/${v}.jpg`);
+      const [name, n = 12] = v.split(","), url = await page.evaluate((moving) => {
+        // roll: as it looks on the way, n frames of a sixtieth and no waiting for detail
+        if (moving) globalThis.step(moving, 1 / 60);
+        // a still picture gathers its edges over several frames
+        else for (let i = 0; i < (globalThis.ctx.q.taa ? 10 : 1); i++) globalThis.ctx.light.render();
+        return globalThis.ctx.canvas.toDataURL("image/jpeg", 0.9);
+      }, k === "roll" ? +n : 0);
+      writeFileSync(`${opt.out}/${name}.jpg`, Buffer.from(url.split(",")[1], "base64"));
+      log(`${opt.out}/${name}.jpg`);
     } else throw new Error(`unknown step ${s}`);
   }
 } catch (e) { code = 1; log(String(e.stack ?? e).slice(0, 1500)); }

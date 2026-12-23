@@ -126,7 +126,8 @@ export const createPhoto: ModuleFactory = (ctx) => {
       const sheet = document.createElement("canvas");
       try {
         renderer.setPixelRatio(big); renderer.setSize(W, H, false); light.resize(W, H); light.scale = 1;
-        light.render();
+        // the picture gathers its fine edges from many slightly shifted ones
+        for (let i = 0; i < (ctx.q.taa ? 24 : 1); i++) light.render();
         // a narrow white mount, a little deeper below: nothing written on it
         const w = canvas.width, h = canvas.height, b = Math.round(Math.min(w, h) * 0.024);
         sheet.width = w + b * 2; sheet.height = h + Math.round(b * 2.5);

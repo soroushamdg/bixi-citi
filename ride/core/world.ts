@@ -38,7 +38,7 @@ interface Tile extends TileState {
 }
 /** a tile that was taken down but may be wanted again soon */
 interface Kept { key: string; lod: Lod; data: RideTile; built: TileBuilt; mesh: CellMesh | null; walls: Grid | null; solid: Float32Array }
-interface Body { id: number; kind: "car" | "person"; x: number; z: number; c: number; s: number; hl: number; hw: number; stamp: number }
+export interface Body { id: number; kind: "car" | "person"; x: number; z: number; c: number; s: number; hl: number; hw: number; stamp: number }
 
 export interface WorldCore extends World {
   update(frame: number): void;
@@ -47,6 +47,8 @@ export interface WorldCore extends World {
   /** work out what the houses hide from here; cheap when the eye has not moved */
   sight(eye: THREE.Vector3): void;
   readonly horizon: Horizon;
+  /** the boxes that body() was told about lately */
+  readonly bodies: ReadonlyMap<number, Body>;
   /** milliseconds of recent tile work, for the profiler */
   readonly timing: Record<string, number[]>;
   dispose(): void;
@@ -232,7 +234,7 @@ export function createWorld(scene: THREE.Scene, index: RideIndex, terrain: RideT
   let stamp = 0, waiting = 0;
 
   const world: WorldCore = {
-    index, terrain, focus,
+    index, terrain, focus, bodies,
     groundY: (x, z) => heightAt(terrain, x, -z),
     surfaceAt(x, z) {
       const s = surfCell(x, z) as Surf;

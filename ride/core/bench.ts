@@ -63,8 +63,8 @@ export async function bench(ride: Ride, rounds = 8): Promise<BenchRow[]> {
     const groups = new Map<string, THREE.Object3D[]>();
     for (const o of parts) { const k = `${o.parent === scene ? "" : `${o.parent!.name}/`}${(o.name || o.type).split("@")[0]}`; groups.set(k, [...(groups.get(k) ?? []), o]); }
     for (const [k, l] of groups) { l.forEach((o) => { o.visible = false; }); add(`without ${k}`, await time()); l.forEach((o) => { o.visible = true; }); }
-    const keep = { msaa: q.msaa, ao: q.ao, bloom: q.bloom }, size = () => light.resize(0, 0);
-    for (const [what, x] of [["no multisampling", { msaa: 0 }], ["no occlusion", { ao: false }], ["no bloom", { bloom: false }], ["none of the three", { msaa: 0, ao: false, bloom: false }]] as const) { Object.assign(q, x); size(); add(what, await time()); Object.assign(q, keep); size(); }
+    const keep = { taa: q.taa, ao: q.ao, bloom: q.bloom }, size = () => light.resize(0, 0);
+    for (const [what, x] of [["no temporal smoothing", { taa: false }], ["no occlusion", { ao: false }], ["no bloom", { bloom: false }], ["none of the three", { taa: false, ao: false, bloom: false }]] as const) { Object.assign(q, x); size(); add(what, await time()); Object.assign(q, keep); size(); }
     for (const [what, e] of Object.entries(CUTS)) { rebuild(e); add(what, await time()); }
     rebuild([]); await time();
   };

@@ -17,6 +17,7 @@ uniform vec4 rideFogB; // rgb extinction per metre at the ground, w 1 / scale he
 uniform highp vec4 rideFieldNear, rideFieldFar; // centre x, z, 1 / size, on
 uniform sampler2D rideLampA, rideLampB, rideNoise;
 uniform highp vec4 rideBeamP, rideBeamD; // position and range; direction and strength
+uniform highp vec2 rideDith; // moves the dither patterns from frame to frame, so that they average out over time
 uniform float rideLow; // 1 on the lowest setting: fewer lookups
 uniform vec4 rideShadowTexel; // world size of a texel per cascade
 
@@ -98,7 +99,7 @@ float rideSunShadow(highp vec3 w, vec3 n) {
   // push the point off its own surface: more at grazing light
   vec3 off = n * (0.7 + 1.9 * (1.0 - clamp(dot(n, rideSunDir), 0.0, 1.0)));
   // cascades hand over in a dithered band
-  float m = 0.485 - 0.035 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float m = 0.485 - 0.035 * fract(52.9829189 * fract(dot(gl_FragCoord.xy + rideDith, vec2(0.06711056, 0.00583715))));
   highp vec3 c = (directionalShadowMatrix[0] * vec4(w + off * rideShadowTexel.x, 1.0)).xyz;
   if (rideIn(c, m) > 0.5) return rideLow > 0.5 ? ridePcf3(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, c) : ridePcf5(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, c);
 #if NUM_DIR_LIGHT_SHADOWS > 1
@@ -237,7 +238,8 @@ export function injectLight(s: Shader) {
 }`)
     // shadow coordinates are worked out per pixel instead of in four varyings
     .replace("#include <shadowmap_pars_vertex>", "").replace("#include <shadowmap_vertex>", "");
-  let f = F.replace("#include <common>", `#include <common>\n${PARS}`);
+  // everybody's own screen noise goes along
+  let f = F.replace(/gl_FragCoord\.(xy|yx)/g, "(gl_FragCoord.$1 + rideDith.$1)").replace("#include <common>", `#include <common>\n${PARS}`);
   f = f.replace("#include <shadowmap_pars_fragment>", `${shadowPars}\n${SHADOW}`);
   f = f.replace("#include <lights_fragment_begin>", lightsBegin).replace("#include <lights_fragment_maps>", lightsMaps);
   f = f.replace(/#include <lights_(physical|lambert|phong|toon)_fragment>/, (m) => `${SNOW}\n${m}`);

@@ -23,7 +23,7 @@ import type { Lighting, Quality, RideCtx } from "../core/types";
 import type { WorldCore } from "../core/world";
 import { ambientSH, bounce, LUT_H, LUT_W, skyAt, skyTable, nightSky, sunColour } from "../shaders/atmosphere";
 import { injectLight } from "../shaders/common";
-import { AO_FRAG, BLUR_FRAG, DOF_FRAG, DOWN_FRAG, FINAL_FRAG, FS_VERT, UP_FRAG } from "../shaders/post";
+import { AO_FRAG, BLUR_FRAG, DOF_FRAG, DOWN_FRAG, FINAL_FRAG, FS_VERT, MOVERS, TAA_FRAG, UP_FRAG } from "../shaders/post";
 import { NOISE_FRAG, SKY_FRAG, SKY_VERT } from "../shaders/sky";
 
 export interface LightCore extends Lighting {
@@ -76,7 +76,7 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
     rideFogSun: { value: new THREE.Vector3() }, rideFogSide: { value: new THREE.Vector3() }, rideFogAnti: { value: new THREE.Vector3() }, rideFogB: { value: new THREE.Vector4() },
     rideFieldNear: { value: new THREE.Vector4(0, 0, 1 / NEAR_M, 0) }, rideFieldFar: { value: new THREE.Vector4(0, 0, 1 / FAR_M, 0) },
     rideLampA: { value: field.textures[0] }, rideLampB: { value: field.textures[1] }, rideNoise: { value: noise.texture },
-    rideBeamP: { value: new THREE.Vector4() }, rideBeamD: { value: new THREE.Vector4() }, rideShadowTexel: { value: new THREE.Vector4(1, 1, 1, 1) }, rideLow: { value: 0 },
+    rideBeamP: { value: new THREE.Vector4() }, rideBeamD: { value: new THREE.Vector4() }, rideShadowTexel: { value: new THREE.Vector4(1, 1, 1, 1) }, rideLow: { value: 0 }, rideDith: { value: new THREE.Vector2() },
   };
 
   /* ---------- sun and its shadow maps ---------- */
@@ -299,34 +299,79 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
   const up = pass("bloom-up", UP_FRAG, { tSrc: { value: null }, uPx: px(), uGain: { value: 1 } });
   up.blending = THREE.CustomBlending; up.blendSrc = up.blendDst = THREE.OneFactor; up.transparent = true;
   const blur = pass("ao-blur", BLUR_FRAG, { tAO: { value: null }, uDir: px() });
-  const dof = pass("dof", DOF_FRAG, { tSrc: { value: null }, uPx: px(), uFocus: { value: 5 }, uAperture: { value: 40 }, tDepth, uScale, uProj });
-  const mkAO = (d: number, s: number) => pass("ao", AO_FRAG, { tDepth, uScale, uProj, uPx: px() }, { DIRS: d, STEPS: s, RADIUS: "1.7" });
+  const dof = pass("dof", DOF_FRAG, { tSrc: { value: null }, uPx: px(), uFocus: { value: 5 }, uAperture: { value: 40 }, uSrc: { value: new THREE.Vector2(1, 1) }, tDepth, uScale, uProj });
+  const mkAO = (d: number, s: number) => pass("ao", AO_FRAG, { tDepth, uScale, uProj, uPx: px(), rideDith: U.rideDith }, { DIRS: d, STEPS: s, RADIUS: "1.7" });
   const mkFinal = (fxaa: boolean) => pass("final", FINAL_FRAG, {
-    tSrc: { value: null }, tBloom: { value: null }, tAO: { value: null }, uScale, uPx: px(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAO: { value: 0 }, uNight: night, uTime: { value: 0 }, uSharp: { value: 0.08 }, uLook: { value: new THREE.Vector2(1.36, 1.2) },
+    tSrc: { value: null }, tBloom: { value: null }, tAO: { value: null }, uScale: { value: new THREE.Vector2(1, 1) }, uPx: px(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAO: { value: 0 }, uNight: night, uTime: { value: 0 }, uSharp: { value: 0.08 }, uLook: { value: new THREE.Vector2(1.36, 1.2) },
   }, fxaa ? { FXAA: "" } : {});
   let aoMat = mkAO(2, 5), final = mkFinal(false);
+  const mats = () => ({ value: Array.from({ length: MOVERS + 1 }, () => new THREE.Matrix4()) });
+  const taa = pass("taa", TAA_FRAG, {
+    tSrc: { value: null }, tHist: { value: null }, tAO: { value: null }, tDepth, uProj, uSize: { value: new THREE.Vector4() }, uJit: px(), uExposure: { value: 1 }, uAO: { value: 0 }, uFresh: { value: 1 },
+    uBack: { value: new THREE.Matrix4() }, uN: { value: 0 }, uBox: mats(), uWas: mats(),
+  });
+  /** the picture so far and the one being made */
+  let past: THREE.WebGLRenderTarget | null = null, next: THREE.WebGLRenderTarget | null = null, fresh = true, frames = 0;
   let main: THREE.WebGLRenderTarget | null = null, dofRT: THREE.WebGLRenderTarget | null = null, aoA: THREE.WebGLRenderTarget | null = null, aoB: THREE.WebGLRenderTarget | null = null, chain: THREE.WebGLRenderTarget[] = [];
   let W = 2, H = 2;
-  const drop = () => { main?.depthTexture?.dispose(); for (const r of [main, dofRT, aoA, aoB, ...chain]) r?.dispose(); main = dofRT = aoA = aoB = null; chain = []; };
+  const drop = () => { main?.depthTexture?.dispose(); for (const r of [main, dofRT, aoA, aoB, past, next, ...chain]) r?.dispose(); main = dofRT = aoA = aoB = past = next = null; fresh = true; chain = []; };
   const build = () => {
     drop();
     const q = ctx.q, s = renderer.getDrawingBufferSize(new THREE.Vector2()), small = q.level === "low" || q.level === "standard";
     W = Math.max(2, s.x); H = Math.max(2, s.y);
     // 11-bit floats halve the traffic on shared memory; the sky dithers its own bands
     const hdr = !half ? { type: THREE.UnsignedByteType } : small && gl.getExtension("EXT_color_buffer_float") ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat as THREE.PixelFormat } : { type: THREE.HalfFloatType };
-    main = new THREE.WebGLRenderTarget(W, H, { ...hdr, samples: q.msaa, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-    const readDepth = half && (q.ao || q.level === "film");
+    main = new THREE.WebGLRenderTarget(W, H, { ...hdr, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    const keeps = half && q.taa, shade = half && (q.ao || q.level === "film"), readDepth = keeps || shade;
     // reversed depth is worth it only in floats, and three makes a float buffer only for a texture
     if (reversed || readDepth) main.depthTexture = new THREE.DepthTexture(W, H, reversed ? THREE.FloatType : THREE.UnsignedIntType);
     main.resolveDepthBuffer = readDepth;
-    if (readDepth) {
+    if (keeps) { const o = { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false }; past = new THREE.WebGLRenderTarget(W, H, o); next = new THREE.WebGLRenderTarget(W, H, o); }
+    if (shade) {
       const o = { type: THREE.HalfFloatType, format: THREE.RGFormat as THREE.PixelFormat, depthBuffer: false, generateMipmaps: false }, k = q.level === "film" ? 1 : 2;
       aoA = new THREE.WebGLRenderTarget(Math.ceil(W / k), Math.ceil(H / k), o); aoB = new THREE.WebGLRenderTarget(Math.ceil(W / k), Math.ceil(H / k), o);
     }
     tDepth.value = readDepth ? main.depthTexture : null;
     if (half && q.bloom) for (let i = 0, w = W >> 1, h = H >> 1; i < 6 && h > 6; i++, w >>= 1, h >>= 1) chain.push(new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false }));
     aoMat.dispose(); final.dispose();
-    aoMat = q.level === "film" ? mkAO(3, 8) : mkAO(2, 5); final = mkFinal(q.msaa === 0);
+    aoMat = q.level === "film" ? mkAO(3, 8) : mkAO(2, 5); final = mkFinal(!keeps); final.uniforms.uSharp.value = keeps ? 0.16 : 0.08;
+  };
+
+  /* ---------- what moved since the last frame ---------- */
+  const halton = (i: number, b: number) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r; };
+  const jit = Array.from({ length: 16 }, (_, i) => [halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5]);
+  const seenPV = new THREE.Matrix4(), nowPV = new THREE.Matrix4(), turn = new THREE.Matrix4(), box = new THREE.Matrix4(), plain = new THREE.Matrix4();
+  interface Pose { m: THREE.Matrix4; was: THREE.Matrix4; frame: number; d: number; moved: boolean }
+  const poses = new Map<number, Pose>(), near: Array<{ p: Pose; hw: number; hh: number; hl: number }> = [];
+  const YXZ = new THREE.Euler(0, 0, 0, "YXZ");
+  const pose = (id: number, x: number, y: number, z: number, heading: number, lean: number, pitch: number): Pose => {
+    let p = poses.get(id); const known = p?.frame === frames - 1;
+    if (!p) poses.set(id, (p = { m: new THREE.Matrix4(), was: new THREE.Matrix4(), frame: 0, d: 0, moved: false }));
+    if (known) p.was.copy(p.m);
+    p.m.makeRotationFromEuler(YXZ.set(pitch, -heading, -lean)).setPosition(x, y, z);
+    if (!known) p.was.copy(p.m);
+    p.frame = frames; p.d = (x - camera.position.x) ** 2 + (z - camera.position.z) ** 2;
+    p.moved = p.m.elements.some((e, i) => Math.abs(e - p.was.elements[i]) > 1e-4);
+    return p;
+  };
+  const motion = () => {
+    const u = taa.uniforms, p = ctx.player, V = camera.matrixWorld;
+    near.length = 0;
+    for (const o of (ctx.world as WorldCore).bodies.values()) {
+      const s = pose(o.id, o.x, ctx.world.groundY(o.x, o.z), o.z, Math.atan2(o.s, o.c), 0, 0), car = o.kind === "car";
+      if (s.moved) near.push({ p: s, hw: o.hw + (car ? 0.15 : 0.25), hh: car ? 1.75 : 1.05, hl: o.hl + (car ? 0.1 : 0.3) });
+    }
+    near.sort((a, b) => a.p.d - b.p.d); near.length = Math.min(near.length, MOVERS);
+    near.unshift({ p: pose(-1, p.pos.x, p.pos.y, p.pos.z, p.heading, p.lean, p.pitch + p.wheelie), hw: 0.6, hh: 1.1, hl: 1.25 });
+    if (poses.size > 200) for (const [id, s] of poses) if (s.frame < frames - 60) poses.delete(id);
+    u.uN.value = near.length;
+    near.forEach(({ p, hw, hh, hl }, i) => {
+      // into the unit box: a hand above the ground, which stays where it is
+      const B = (u.uBox.value as THREE.Matrix4[])[i], back = turn.copy(p.m).invert().multiply(V);
+      B.copy(box.makeScale(1 / hw, 1 / hh, 1 / hl).setPosition(0, -1 - 0.04 / hh, 0)).multiply(back);
+      (u.uWas.value as THREE.Matrix4[])[i].copy(seenPV).multiply(p.was).multiply(back);
+    });
+    (u.uBack.value as THREE.Matrix4).copy(seenPV).multiply(V);
   };
 
   /* ---------- dynamic resolution ---------- */
@@ -471,7 +516,14 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
       look.px = (h * 0.5 * camera.zoom) / Math.tan((camera.fov * Math.PI) / 360); look.least = LEAST[q.level];
       const world = ctx.world as WorldCore;
       world.sight(camera.position); look.horizon = world.horizon;
+      const smoothed = !!(past && next), P = camera.projectionMatrix;
+      const J = taa.uniforms.uJit.value as THREE.Vector2, [jx, jy] = smoothed ? jit[frames % (k < 0.8 ? 16 : 8)] : [0, 0];
+      frames++;
+      J.set(jx, jy); U.rideDith.value.set(1, 1).multiplyScalar(smoothed ? (frames % 32) * 5.588238 : 0);
+      plain.copy(P); nowPV.copy(P).multiply(camera.matrixWorldInverse);
+      P.elements[8] -= (2 * jx) / w; P.elements[9] -= (2 * jy) / h;
       renderer.render(scene, camera);
+      P.copy(plain);
       everyone();
       const tan = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom;
       uProj.value.set(camera.near, camera.far, tan * camera.aspect, tan);
@@ -485,13 +537,23 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
         blur.uniforms.tAO.value = aoB.texture; d.set(0, 1 / aoA.height); draw(blur, aoA);
         F.tAO.value = aoA.texture;
       }
+      const used = F.uScale.value as THREE.Vector2; used.copy(uScale.value);
+      if (past && next) {
+        const T = taa.uniforms;
+        motion();
+        T.tSrc.value = rt.texture; T.tHist.value = past.texture; T.tAO.value = aoA?.texture ?? null; T.uAO.value = aoA ? 0.95 : 0;
+        (T.uSize.value as THREE.Vector4).set(w, h, W, H); T.uExposure.value = self.exposure; T.uFresh.value = fresh ? 1 : 0;
+        draw(taa, next); [past, next] = [next, past];
+        fresh = false; seenPV.copy(nowPV); src = past.texture; used.set(1, 1);
+      }
       if (tDepth.value && rideUI.getState().phase === "photo") {
         dofRT ??= new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false });
-        dofRT.viewport.set(0, 0, w, h);
-        dof.uniforms.tSrc.value = rt.texture; (dof.uniforms.uPx.value as THREE.Vector2).set(1 / w, 1 / h);
+        const part = smoothed ? 1 : k;
+        dofRT.viewport.set(0, 0, Math.round(W * part), Math.round(H * part));
+        dof.uniforms.tSrc.value = src; (dof.uniforms.uPx.value as THREE.Vector2).set(1 / (W * part), 1 / (H * part)); (dof.uniforms.uSrc.value as THREE.Vector2).copy(used);
         dof.uniforms.uFocus.value = Math.max(0.8, c3.copy(ctx.player.pos).setY(ctx.player.pos.y + 1).distanceTo(camera.position));
         // pixels of blur for one dioptre: like a 50 mm lens at f/2, whatever the picture's size
-        dof.uniforms.uAperture.value = h * 0.075;
+        dof.uniforms.uAperture.value = H * part * 0.075;
         draw(dof, dofRT); src = dofRT.texture;
       }
       F.tSrc.value = src; (F.uPx.value as THREE.Vector2).set(1 / W, 1 / H);
@@ -500,7 +562,7 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
         D.uExposure.value = self.exposure;
         chain.forEach((t, i) => {
           const from = i ? chain[i - 1] : null;
-          D.tSrc.value = from ? from.texture : src; D.uFirst.value = i ? 0 : 1; S.set(i ? 1 : uScale.value.x, i ? 1 : uScale.value.y);
+          D.tSrc.value = from ? from.texture : src; D.uFirst.value = i ? 0 : 1; S.set(i ? 1 : used.x, i ? 1 : used.y);
           D2.set(1 / (from?.width ?? W), 1 / (from?.height ?? H)); draw(down, t);
         });
         const auto = renderer.autoClear; renderer.autoClear = false;
@@ -508,14 +570,14 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
         renderer.autoClear = auto;
         F.tBloom.value = chain[0].texture;
       }
-      F.uBloom.value = chain.length ? 0.05 + 0.1 * night.value : 0; F.uAO.value = aoA ? 0.95 : 0;
+      F.uBloom.value = chain.length ? 0.05 + 0.1 * night.value : 0; F.uAO.value = aoA && !smoothed ? 0.95 : 0;
       F.uExposure.value = self.exposure; F.uTime.value = ctx.clock.frame % 16;
       draw(final, null);
       if (timing) { gl.endQuery(TQ!.TIME_ELAPSED_EXT); queries.push(timing); timing = null; }
     },
     dispose() {
       drop(); field.dispose(); noise.dispose(); lutTex.dispose(); env?.dispose(); pmrem.dispose(); tri.dispose(); still.g.dispose(); moving.g.dispose();
-      for (const m of [lampMat, down, up, blur, dof, aoMat, final, sky.material as THREE.Material, envSky.material as THREE.Material]) m.dispose();
+      for (const m of [lampMat, taa, down, up, blur, dof, aoMat, final, sky.material as THREE.Material, envSky.material as THREE.Material]) m.dispose();
       for (const l of suns) { l.shadow.map?.depthTexture?.dispose(); l.shadow.dispose(); scene.remove(l, l.target); }
       queries.concat(free).forEach((x) => gl.deleteQuery(x));
       scene.remove(sky); scene.environment = null;

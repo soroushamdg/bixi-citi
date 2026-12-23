@@ -10,7 +10,7 @@ export interface TreeUniforms {
   uSun: { value: THREE.Vector3 }; uSnow: { value: number }; uDay: { value: number };
 }
 
-/** screen noise that never lines up with the MSAA grid */
+/** screen noise; light.setup() moves it from frame to frame */
 export const NOISE = /* glsl */ `
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`;
 
@@ -64,7 +64,7 @@ varying vec3 vUvL; varying vec4 vLook; varying vec3 vColA; varying vec3 vColB; v
 ${NOISE}
 /**
  * Coverage of a leaf texel. Close up the edge is sharpened to a pixel; further away the mips average whole
- * leaves with the gaps between them, so the value is used as it is: a share of the samples, not a yes or no.
+ * leaves with the gaps between them, so the value is used as it is: a share of the frames, not a yes or no.
  */
 float leafAlpha(float a) {
   vec2 dx = dFdx(vUvL.xy) * 512.0, dy = dFdy(vUvL.xy) * 512.0;
@@ -103,12 +103,8 @@ export function treeMaterial(m: THREE.MeshStandardMaterial, u: TreeUniforms, ban
         // a card seen edge on is a smear, not a spray: let it go
         vec3 cn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
         diffuseColor.a *= smoothstep(0.3, 0.64, abs(dot(cn, normalize(vViewPosition))));
-        #ifdef ALPHA_TO_COVERAGE
-          if (diffuseColor.a < 0.08) discard;
-        #else
-          if (diffuseColor.a <= ign(gl_FragCoord.yx + 5.7) * 0.8 + 0.1) discard;
-          diffuseColor.a = 1.0;
-        #endif
+        if (diffuseColor.a <= ign(gl_FragCoord.yx + 5.7) * 0.8 + 0.1) discard;
+        diffuseColor.a = 1.0;
         diffuseColor.rgb = t.g < 0.08 ? vBarkC * 0.75 * t.r / 0.6 : leafColour(t, vLook.y, vLook.z, vLook.w);
         // flower heads: ids at the very top of the range
         if (vUvL.z > 21.5 && t.g > 0.96) diffuseColor.rgb = vBarkC * min(1.6, t.r / 0.6) * 1.2;
@@ -236,12 +232,7 @@ export function farMaterial(m: THREE.MeshStandardMaterial, u: TreeUniforms, atla
         vec2 fr = ign(gl_FragCoord.yx + 17.3) < smoothstep(0.2, 0.8, vPick.x) ? vFr.zw : vFr.xy, uv = clamp(vQ * 0.5 + 0.5, 0.012, 0.988);
         // the view jumps between neighbouring pixels, so the mip level has to come from the square itself
         far4 = textureGrad(uAtlas, vec3((fr + uv) / vec2(4.0, 2.0), vPick.y), dFdx(vQ) / vec2(8.0, 4.0), dFdy(vQ) / vec2(8.0, 4.0)); }
-      #ifdef ALPHA_TO_COVERAGE
-        diffuseColor.a = clamp((far4.a - 0.5) / max(fwidth(far4.a), 0.02) + 0.5, far4.a * 0.8, 1.0);
-        if (diffuseColor.a < 0.08) discard;
-      #else
-        if (far4.a < 0.45) discard;
-      #endif
+      if (far4.a < 0.45) discard;
       bool fLeaf = far4.b > 0.5; float back = 0.0;
       if (fLeaf) {
         float v = (far4.b - 0.5) * 2.0 / 0.72;

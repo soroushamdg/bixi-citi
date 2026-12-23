@@ -10,8 +10,9 @@ export const SQUEEZE = /* glsl */ `
   float fw = gl_Position.w;
   if (fw > 10000.0) { float e = 10000.0 + (fw - 10000.0) / (1.0 + (fw - 10000.0) / 3400.0); gl_Position.z = (projectionMatrix[2][2] * -e + projectionMatrix[3][2]) * fw / e; }
 }`;
+/** goes after the light's PARS */
 export const DITHER = /* glsl */ `
-float farDither() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }`;
+float farDither() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy + rideDith, vec2(0.06711056, 0.00583715)))); }`;
 
 /** heights of buildings: 1 in the sun, and how open the sky is */
 export const HIGH_PARS = /* glsl */ `

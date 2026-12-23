@@ -21,6 +21,7 @@ export const AO_FRAG = /* glsl */ `
 varying vec2 vUv;
 ${DEPTH}
 uniform vec2 uPx; // one pixel of this target in uv
+uniform highp vec2 rideDith;
 void main() {
   vec3 p = viewPos(vUv);
   if (-p.z > 90.0) { gl_FragColor = vec4(1.0, 1.0, 0.0, 1.0); return; }
@@ -28,7 +29,7 @@ void main() {
   // the nearer neighbour on each axis keeps normals clean at edges
   vec3 dx = abs(l.z - p.z) < abs(r.z - p.z) ? p - l : r - p, dy = abs(b.z - p.z) < abs(t.z - p.z) ? p - b : t - p;
   vec3 n = normalize(cross(dx, dy)), v = normalize(-p);
-  float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy + rideDith, vec2(0.06711056, 0.00583715))));
   float jit = fract(ign * 7.31 + 0.37);
   float R = RADIUS, pr = min(R / (-p.z * uProj.w) * 0.5, 0.22); // radius in uv.y
   float vis = 0.0;
@@ -88,21 +89,90 @@ void main() {
   gl_FragColor = vec4(c / 16.0 * uGain, 1.0);
 }`;
 
+/** things that move by themselves, besides the rider */
+export const MOVERS = 12;
+/**
+ * One picture out of many: every frame is drawn with its pixels shifted by a fraction, and joined here with what was
+ * on screen before, moved to where it is now. The scene may be drawn smaller than the picture: each pixel takes the
+ * samples that fall near it and waits for more. Depth says how the camera's own movement shifted a point; whatever lies
+ * in a mover's box went with the box. Colours that no longer fit the surroundings are pulled back into their range.
+ */
+export const TAA_FRAG = /* glsl */ `
+varying vec2 vUv;
+uniform sampler2D tSrc, tHist, tAO; uniform highp sampler2D tDepth;
+uniform highp vec4 uProj, uSize; // uSize: drawn size, shown size
+uniform highp vec2 uJit; uniform float uExposure, uAO, uFresh;
+uniform highp mat4 uBack; // from this view to the last frame's screen
+uniform int uN; uniform highp mat4 uBox[${MOVERS + 1}], uWas[${MOVERS + 1}];
+float lum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+// averages are taken after a soft curve, or a single lamp outshines its neighbours; Y Co Cg makes a tight box around colours
+vec3 to(vec3 c) { c = min(max(c, vec3(0.0)), vec3(400.0)) * uExposure; c /= 1.0 + lum(c); return vec3(dot(c, vec3(0.25, 0.5, 0.25)), c.r - c.b, dot(c, vec3(-0.5, 1.0, -0.5))); }
+vec3 from(vec3 y) { float t = y.x - y.z * 0.5; vec3 c = max(vec3(t + y.y * 0.5, y.x + y.z * 0.5, t - y.y * 0.5), vec3(0.0)); return c / max(1.0 - lum(c), 0.0025) / uExposure; }
+highp float metres(highp float z) {
+#ifdef USE_REVERSED_DEPTH_BUFFER
+  return uProj.x * uProj.y / (uProj.x + z * (uProj.y - uProj.x));
+#else
+  return uProj.x * uProj.y / (uProj.y - z * (uProj.y - uProj.x));
+#endif
+}
+/** five looks through the linear filter for a bicubic curve: moving pictures stay crisp */
+vec3 past(highp vec2 uv) {
+  highp vec2 p = uv * uSize.zw, c = floor(p - 0.5) + 0.5; vec2 f = p - c;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w12 = w1 + w2;
+  highp vec2 a = (c - 1.0) / uSize.zw, b = (c + w2 / w12) / uSize.zw, d = (c + 2.0) / uSize.zw;
+  vec4 s = vec4(textureLod(tHist, b, 0.0).rgb, 1.0) * (w12.x * w12.y) + vec4(textureLod(tHist, vec2(b.x, a.y), 0.0).rgb, 1.0) * (w12.x * w0.y) + vec4(textureLod(tHist, vec2(a.x, b.y), 0.0).rgb, 1.0) * (w0.x * w12.y)
+    + vec4(textureLod(tHist, vec2(d.x, b.y), 0.0).rgb, 1.0) * (w3.x * w12.y) + vec4(textureLod(tHist, vec2(b.x, d.y), 0.0).rgb, 1.0) * (w12.x * w3.y);
+  return max(s.rgb / s.a, vec3(0.0));
+}
+void main() {
+  highp vec2 p = vUv * uSize.xy + uJit; ivec2 b = ivec2(floor(p)), top = ivec2(uSize.xy) - 1, near = ivec2(0);
+  vec2 grow = uSize.zw / uSize.xy;
+  vec3 sum = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0); float ws = 0.0; highp float z = 1e9;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    ivec2 o = ivec2(x, y), q = clamp(b + o, ivec2(0), top);
+    vec3 c = to(texelFetch(tSrc, q, 0).rgb); vec2 d = (vec2(b + o) + 0.5 - p) * grow; float w = exp(-2.29 * dot(d, d)) + 1e-5;
+    sum += c * w; ws += w; m1 += c; m2 += c * c;
+    // the nearest thing around decides the movement, so that outlines travel with it
+    if (abs(x) == abs(y)) { highp float t = metres(texelFetch(tDepth, q, 0).r); if (t < z) { z = t; near = o; } }
+  }
+  vec3 c = sum / ws, mean = m1 / 9.0, dev = sqrt(max(m2 / 9.0 - mean * mean, vec3(0.0)));
+  if (uAO > 0.0) {
+    // sunlit surfaces keep more of their light: contact shade is about the sky
+    float l = c.x / max(1.0 - c.x, 0.05), k = mix(1.0, textureLod(tAO, vUv, 0.0).r, uAO * (1.0 - 0.55 * smoothstep(0.25, 1.3, l)));
+    vec3 dim = to(from(c) * k); mean += dim - c; c = dim;
+  }
+  highp vec2 at = (vec2(b + near) + 0.5 - uJit) / uSize.xy;
+  highp vec4 v = vec4((at * 2.0 - 1.0) * uProj.zw * z, -z, 1.0), h = vec4(0.0); bool own = false;
+  for (int i = 0; i < uN; i++) { highp vec3 q = abs((uBox[i] * v).xyz); if (max(q.x, max(q.y, q.z)) < 1.0) { h = uWas[i] * v; own = true; break; } }
+  if (!own) h = uBack * v;
+  highp vec2 go = h.xy / h.w * 0.5 + 0.5 - at, uv = vUv + go;
+  float run = clamp(length(go * uSize.zw) * 0.25, 0.0, 1.0);
+  float keep = 1.0 - mix(0.07, 0.12, run) * clamp(ws * 0.8, 0.08, 1.0);
+  if (h.w <= 0.0 || uv != clamp(uv, vec2(0.0), vec2(1.0)) || uFresh > 0.5) keep = 0.0;
+  if (keep > 0.0) {
+    vec3 old = to(past(uv)), r = dev * mix(1.35, 1.0, run) + 0.002, off = old - mean, u = abs(off / r);
+    old = mean + off / max(1.0, max(u.x, max(u.y, u.z)));
+    c = mix(c, old, keep);
+  }
+  c = from(c);
+  gl_FragColor = vec4(c.r >= 0.0 && c.r < 1e5 ? c : vec3(0.0), 1.0);
+}`;
+
 /** one gather pass over a golden-angle disc; blurred things in front bleed over, sharp ones do not */
 export const DOF_FRAG = /* glsl */ `
 varying vec2 vUv;
-uniform sampler2D tSrc; uniform vec2 uPx; uniform float uFocus, uAperture;
+uniform sampler2D tSrc; uniform vec2 uPx, uSrc; uniform float uFocus, uAperture; // uSrc: part of the picture in use
 ${DEPTH}
 float coc(float z) { return clamp(abs(1.0 / uFocus - 1.0 / z) * uAperture, 0.0, 22.0); }
 void main() {
   float z = viewZ(vUv), c = coc(z);
-  vec3 col = textureLod(tSrc, vUv * uScale, 0.0).rgb; float tot = 1.0, r = 0.6;
+  vec3 col = textureLod(tSrc, vUv * uSrc, 0.0).rgb; float tot = 1.0, r = 0.6;
   for (int i = 0; i < 110 && r < 22.0; i++) {
     float a = float(i) * 2.39996323; vec2 q = vUv + vec2(cos(a), sin(a)) * uPx * r;
     q = clamp(q, vec2(0.001), vec2(0.999));
     float zs = viewZ(q), cs = coc(zs);
     if (zs > z) cs = min(cs, c * 2.0);
-    vec3 s = min(textureLod(tSrc, q * uScale, 0.0).rgb, vec3(60.0));
+    vec3 s = min(textureLod(tSrc, q * uSrc, 0.0).rgb, vec3(60.0));
     col += mix(col / tot, s, smoothstep(r - 0.6, r + 0.6, cs)); tot += 1.0;
     r += 1.1 / r + 0.02;
   }
@@ -131,7 +201,7 @@ void main() {
   vec3 e = textureLod(tSrc, min(uv + vec2(uPx.x, 0.0), uScale - uPx), 0.0).rgb, w = textureLod(tSrc, max(uv - vec2(uPx.x, 0.0), uPx), 0.0).rgb;
   vec3 lo = min(c, min(min(n, s), min(e, w))), hi = max(c, max(max(n, s), max(e, w)));
 #ifdef FXAA
-  // one-pass edge smoothing for the setting without multisampling
+  // one-pass edge smoothing for the setting that keeps no earlier frames
   vec3 W = vec3(0.3, 0.59, 0.11) * uExposure;
   float ln = sqrt(dot(n, W)), ls = sqrt(dot(s, W)), le = sqrt(dot(e, W)), lw = sqrt(dot(w, W)), lc = sqrt(dot(c, W));
   float mx = max(lc, max(max(ln, ls), max(le, lw))), mn = min(lc, min(min(ln, ls), min(le, lw)));

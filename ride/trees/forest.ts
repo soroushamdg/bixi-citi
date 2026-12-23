@@ -125,10 +125,9 @@ export function createForest(ctx: RideCtx): Forest {
   const uNear = uni(sNear, NEAR_Q), uMid = uni(sMid, MID_Q), uMini = uni(sMini, MINI_Q, miniBand);
 
   /* ---------- draws ---------- */
-  const mat = (o: { a2c: boolean }) => new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide, alphaToCoverage: o.a2c });
-  const msaa = () => ctx.q.msaa > 0;
+  const mat = () => new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
   const setup = <T extends THREE.Material>(m: T) => L.setup(m, { snow: false });
-  const mNear = setup(treeMaterial(mat({ a2c: msaa() }), uNear, "near")), mMid = setup(treeMaterial(mat({ a2c: msaa() }), uMid, "mid")), mMini = setup(treeMaterial(mat({ a2c: msaa() }), uMini, "mini"));
+  const mNear = setup(treeMaterial(mat(), uNear, "near")), mMid = setup(treeMaterial(mat(), uMid, "mid")), mMini = setup(treeMaterial(mat(), uMini, "mini"));
   const near = new Batch(48, quads(NEAR_Q)), mid = new Batch(420, quads(MID_Q)), shade = new Batch(420, mid.geo.index!), mini = new Batch(700, quads(MINI_Q));
   const mesh = (g: THREE.InstancedBufferGeometry, m: THREE.Material, name: string) => {
     const o = new THREE.Mesh(g, m); o.name = name; o.frustumCulled = false; o.receiveShadow = true; o.matrixAutoUpdate = false; group.add(o); return o;
@@ -230,7 +229,7 @@ export function createForest(ctx: RideCtx): Forest {
     for (const s of stands.values()) for (let i = 0; i < s.n; i++) far.push(s.far, s.u, i, ax, az);
     far.end();
   };
-  const mFar = setup(farMaterial(new THREE.MeshStandardMaterial({ roughness: 0.9, alphaToCoverage: msaa() }), { ...uNear }, atlas, sizes));
+  const mFar = setup(farMaterial(new THREE.MeshStandardMaterial({ roughness: 0.9 }), { ...uNear }, atlas, sizes));
 
   const self: Forest = {
     leaves: null,
@@ -313,7 +312,6 @@ export function createForest(ctx: RideCtx): Forest {
       const c = self.counts; c.near = near.n; c.mid = mid.n; c.shadow = shade.n; c.far = far.n; c.mini = mini.n;
     },
     retune() {
-      for (const m of [mNear, mMid, mMini, mFar]) if (m.alphaToCoverage !== msaa()) { m.alphaToCoverage = msaa(); m.needsUpdate = true; }
       ease = 1;
       bake();
       // the new season shows at once, not when the tiles have been built again

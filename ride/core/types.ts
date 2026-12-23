@@ -19,7 +19,9 @@ export interface Quality {
   /** tile edge distances (m) at which LOD 0 and LOD 1 end */
   near: number; mid: number;
   shadow: number; shadowRange: number;
-  ao: boolean; bloom: boolean; msaa: number;
+  ao: boolean; bloom: boolean;
+  /** edges smoothed over several frames, which also lets the scene be drawn smaller than it is shown; without it one pass over the finished picture */
+  taa: boolean;
   /** multipliers for how many cars, people and leaves */
   crowd: number; foliage: number;
   mobile: boolean;

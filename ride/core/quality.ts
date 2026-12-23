@@ -2,10 +2,10 @@ import type { Quality } from "./types";
 import type { Settings } from "@/lib/ride/store";
 
 const P: Record<Quality["level"], Omit<Quality, "mobile" | "dpr"> & { dpr: number }> = {
-  low: { level: "low", dpr: 0.75, near: 60, mid: 450, shadow: 1024, shadowRange: 60, ao: false, bloom: false, msaa: 0, crowd: 0.4, foliage: 0.4 },
-  standard: { level: "standard", dpr: 1, near: 90, mid: 650, shadow: 2048, shadowRange: 90, ao: false, bloom: true, msaa: 4, crowd: 0.7, foliage: 0.7 },
-  high: { level: "high", dpr: 1.25, near: 130, mid: 900, shadow: 2048, shadowRange: 120, ao: true, bloom: true, msaa: 4, crowd: 1, foliage: 1 },
-  film: { level: "film", dpr: 2, near: 200, mid: 1300, shadow: 4096, shadowRange: 160, ao: true, bloom: true, msaa: 4, crowd: 1.3, foliage: 1.4 },
+  low: { level: "low", dpr: 0.75, near: 60, mid: 450, shadow: 1024, shadowRange: 60, ao: false, bloom: false, taa: false, crowd: 0.4, foliage: 0.4 },
+  standard: { level: "standard", dpr: 1, near: 90, mid: 650, shadow: 2048, shadowRange: 90, ao: false, bloom: true, taa: true, crowd: 0.7, foliage: 0.7 },
+  high: { level: "high", dpr: 1.25, near: 130, mid: 900, shadow: 2048, shadowRange: 120, ao: true, bloom: true, taa: true, crowd: 1, foliage: 1 },
+  film: { level: "film", dpr: 2, near: 200, mid: 1300, shadow: 4096, shadowRange: 160, ao: true, bloom: true, taa: true, crowd: 1.3, foliage: 1.4 },
 };
 
 /** Pick a level from the graphics card's name when the player leaves it on Auto. */
