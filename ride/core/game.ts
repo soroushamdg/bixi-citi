@@ -224,7 +224,16 @@ export async function createRide(canvas: HTMLCanvasElement, opts: GameOptions = 
       renderer.dispose();
     },
   };
-  if (!opts.manual && new URLSearchParams(location.search).get("perf")) {
+  const perf = opts.manual ? null : new URLSearchParams(location.search).get("perf");
+  if (perf === "gpu") {
+    // let the street arrive, then take the loop away and draw one view many times: see bench.ts
+    let calm = 0;
+    const wait = setInterval(() => {
+      calm = st().phase === "ride" && camera.position.distanceTo(player.pos) < 8 && !world.pending ? calm + 1 : 0;
+      if (stopped || calm > 16) clearInterval(wait);
+      if (!stopped && calm > 16) { cancelAnimationFrame(raf); void import("./bench").then((m) => m.bench(handle)); }
+    }, 500);
+  } else if (perf) {
     // on a real card: /ride?perf=1 rides a minute by itself, then prints what it cost
     meter = watch(handle); meterEnd = performance.now() + 60_000; rideOff(ctx, 62);
   }
