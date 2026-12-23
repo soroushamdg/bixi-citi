@@ -15,10 +15,16 @@ const wheels = (s: number) => s === SURF.road || s === SURF.alley || s === SURF.
 const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const tint: [number, number, number] = [0, 0, 0];
 
+/** the strip beside a bike path or an alley is a narrow one */
+const slim = (s: number) => s === SURF.bikeway || s === SURF.alley || s === SURF.greenAlley;
+
 export function winter(P: Plan, w: MeshWriter) {
+  // which strips meet at a kerb's ends: 1 a wide one, 2 a narrow one
+  const meets = new Map<string, number[]>(), spot = (p: number[], i: number) => `${Math.round(p[i * 2] * 5)},${Math.round(p[i * 2 + 1] * 5)}`;
+  for (const k of P.kerbs) if (wheels(k.low) && !k.closed) for (const i of [0, k.p.length / 2 - 1]) { const s = spot(k.p, i); meets.set(s, [...(meets.get(s) ?? []), slim(k.low) ? 2 : 1]); }
   for (const k of P.kerbs) {
     if (!wheels(k.low)) continue;
-    const p = k.p, n = p.length / 2, narrow = k.low === SURF.bikeway || k.low === SURF.alley || k.low === SURF.greenAlley;
+    const p = k.p, n = p.length / 2, narrow = slim(k.low);
     let run = 0, last = -1;
     /** offsets into the road that keep strips joined where the kerb bends */
     const mx = new Float64Array(n), my = new Float64Array(n);
@@ -28,6 +34,16 @@ export function winter(P: Plan, w: MeshWriter) {
       const x = e0y / l0 + e1y / l1, y = -e0x / l0 - e1x / l1, l = Math.hypot(x, y) || 1, cos = Math.max(0.5, ((x * e0y) / l0 - (y * e0x) / l0) / l);
       mx[i] = x / l / cos; my[i] = y / l / cos;
     }
+    let whole = 0;
+    for (let i = 0; i + 1 < n; i++) whole += Math.hypot(p[i * 2 + 2] - p[i * 2], p[i * 2 + 3] - p[i * 2 + 1]);
+    /** the snow draws back to the kerb where its strip ends or one of another width takes over */
+    const back = (i: number) => {
+      if (k.closed) return 0;
+      const all = meets.get(spot(p, i))!, others = all.filter((v, j) => j !== all.indexOf(narrow ? 2 : 1));
+      if (p[i * 2] < 0.1 || p[i * 2 + 1] < 0.1 || p[i * 2] > T - 0.1 || p[i * 2 + 1] > T - 0.1) return 0; // goes on in the next tile
+      return others.includes(narrow ? 2 : 1) ? 0 : 3;
+    };
+    const from = back(0), to = back(n - 1), taper = (at: number) => Math.max(from * (1 - at / 3), to * (1 - (whole - at) / 3), 0);
     for (let i = 0; i + 1 < n; i++) {
       const x0 = p[i * 2], y0 = p[i * 2 + 1], ex = p[i * 2 + 2] - x0, ey = p[i * 2 + 3] - y0, L = Math.hypot(ex, ey);
       if (L < 0.05) continue;
@@ -50,12 +66,12 @@ export function winter(P: Plan, w: MeshWriter) {
         const out = (t: number) => [x0 + ex * t + (mx[i] + (mx[i + 1] - mx[i]) * t) * W, y0 + ey * t + (my[i] + (my[i + 1] - my[i]) * t) * W];
         P.D.patch(w, [a[0], a[1], ...out(t0), ...out(t1), b[0], b[1]], (x, y) => {
           const d = (x - x0) * nx + (y - y0) * ny, u = ((x - x0) * ex + (y - y0) * ey) / (L * L);
-          tint[0] = code(d / SCALE); tint[1] = code(half / SCALE); tint[2] = code(busy(u <= t0 + 1e-4 ? 0 : 1));
+          tint[0] = code((d + taper(run + u * L)) / SCALE); tint[1] = code(half / SCALE); tint[2] = code(busy(u <= t0 + 1e-4 ? 0 : 1));
           w.style(mat, tint, { kind: KIND.paint, rand: 1.5 / 255, extra: narrow ? 1 : 0 });
           return 0.0065;
         });
       }
-      if (k.low !== SURF.bikeway && k.low !== SURF.alley && k.low !== SURF.greenAlley && k.high !== SURF.none) last = bank(P, w, x0, y0, ex, ey, L, nx, ny, run, last); else last = -1;
+      if (!narrow && k.high !== SURF.none) last = bank(P, w, x0, y0, ex, ey, L, nx, ny, run, last); else last = -1;
       run += L;
     }
   }
