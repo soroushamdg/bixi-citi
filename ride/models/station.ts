@@ -173,7 +173,7 @@ export class PanelAtlas {
     t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8;
     t.source.dataReady = false; t.needsUpdate = true;
     this.cv = document.createElement("canvas"); this.cv.width = SW; this.cv.height = SH;
-    this.g = this.cv.getContext("2d")!;
+    this.g = this.cv.getContext("2d", { willReadFrequently: true })!;
     const m = (this.material = new THREE.MeshStandardMaterial({ name: "station-map", map: t, roughness: 0.32 }));
     m.onBeforeCompile = (s) => {
       s.uniforms.uGlow = this.glow;
@@ -195,7 +195,10 @@ export class PanelAtlas {
   work(ms: number) {
     const j = this.job, t0 = performance.now();
     if (!j) return;
-    do { if (j.steps.next().done) { this.job = null; this.send(j.slot); j.done?.(); return; } } while (performance.now() - t0 < ms);
+    do {
+      if (j.steps.next().done) { this.job = null; this.send(j.slot); j.done?.(); return; }
+      this.g.getImageData(0, 0, 1, 1); // a canvas puts its drawing off until somebody looks: look now, so that the clock sees it
+    } while (performance.now() - t0 < ms);
   }
   private send(slot: number) {
     const t = new THREE.CanvasTexture(this.cv);

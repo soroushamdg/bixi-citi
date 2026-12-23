@@ -35,13 +35,21 @@ export function* drawPanel(g: G2, W: number, H: number, st: Station | null, grap
     const ring = (t: { u: number; w: number }, r: number[]) => { for (let i = 0; i < r.length; i += 2) { const [x, y] = at(t.u * RIDE_TILE + r[i] / 100, -(t.w * RIDE_TILE + r[i + 1] / 100)); if (i) g.lineTo(x, y); else g.moveTo(x, y); } g.closePath(); };
     const near = [...tiles].filter((t) => t.data && Math.abs((t.u + 0.5) * RIDE_TILE - st.x) < R + 100 && Math.abs((t.w + 0.5) * RIDE_TILE + st.z) < R + 100);
     for (const [kinds, colour] of [[[SURF.grass, SURF.wood, SURF.pitch], "#cfe0bd"], [[SURF.water], "#a9cde0"]] as const) {
-      g.fillStyle = colour; g.beginPath();
-      for (const t of near) for (const f of t.data.surf) if ((kinds as readonly number[]).includes(f.s)) for (const r of f.r) ring(t, r);
-      g.fill("evenodd"); yield;
+      g.fillStyle = colour;
+      for (const t of near) {
+        for (const f of t.data.surf) if ((kinds as readonly number[]).includes(f.s)) { g.beginPath(); for (const r of f.r) ring(t, r); g.fill("evenodd"); }
+        yield;
+      }
     }
-    g.fillStyle = "#d3cbb9"; g.beginPath();
-    for (const t of near) for (const b of t.data.bld) if (b.h > 400) ring(t, b.r[0]);
-    g.fill(); yield;
+    // a few at a time: one shape made of every building took 80 ms to fill
+    g.fillStyle = "#d3cbb9";
+    let some = 0;
+    for (const t of near) for (const b of t.data.bld) {
+      if (b.h <= 400) continue;
+      g.beginPath(); ring(t, b.r[0]); g.fill();
+      if (++some % 40 === 0) yield;
+    }
+    yield;
     const f = graph.file, names = new Map<number, { l: Float32Array; len: number }>(), roads: Array<[Float32Array, number, number]> = [];
     for (let i = 0; i < f.e.length; i++) {
       const e = f.e[i];
