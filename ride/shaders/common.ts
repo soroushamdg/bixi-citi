@@ -86,7 +86,12 @@ float ridePcf3(highp sampler2DShadow m, vec2 size, highp vec3 c) {
   vec2 h = 0.5 / size;
   return 0.25 * (texture(m, vec3(c.xy + vec2(-h.x, -h.y), c.z)) + texture(m, vec3(c.xy + vec2(h.x, -h.y), c.z)) + texture(m, vec3(c.xy + vec2(-h.x, h.y), c.z)) + texture(m, vec3(c.xy + h, c.z)));
 }
-float rideIn(highp vec3 c, float m) { vec2 a = abs(c.xy - 0.5); return max(a.x, a.y) < m && c.z < 1.0 ? 1.0 : 0.0; }
+#ifdef USE_REVERSED_DEPTH_BUFFER
+#define RIDE_IN_DEPTH(z) ((z) > 0.0)
+#else
+#define RIDE_IN_DEPTH(z) ((z) < 1.0)
+#endif
+float rideIn(highp vec3 c, float m) { vec2 a = abs(c.xy - 0.5); return max(a.x, a.y) < m && RIDE_IN_DEPTH(c.z) ? 1.0 : 0.0; }
 float rideSunShadow(highp vec3 w, vec3 n) {
   if (!receiveShadow) return 1.0;
   // push the point off its own surface: more at grazing light
@@ -109,7 +114,7 @@ float rideSunShadow(highp vec3 w, vec3 n) {
   // the last map holds buildings far away
   vec2 a = abs(c.xy - 0.5);
   float f = smoothstep(0.42, 0.49, max(a.x, a.y));
-  if (f >= 1.0 || c.z >= 1.0) return 1.0;
+  if (f >= 1.0 || !RIDE_IN_DEPTH(c.z)) return 1.0;
   return mix(ridePcf3(directionalShadowMap[NUM_DIR_LIGHT_SHADOWS - 1], directionalLightShadows[NUM_DIR_LIGHT_SHADOWS - 1].shadowMapSize, c), 1.0, f);
 }
 #else

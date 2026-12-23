@@ -16,7 +16,7 @@ import { SPECIES, STAGES, VARIANTS, pick, type RGB3 } from "./species";
 
 const F = 8, U = 4, MARGIN = 8;
 /** what one tile holds, in the layout of the instance buffers; `wide` = reach of each crown */
-interface Stand { key: string; x0: number; x1: number; z0: number; z1: number; n: number; f: Float32Array; u: Uint32Array; far: Float32Array; wide: Float32Array; tall: Float32Array; minis: number; mf: Float32Array; mu: Uint32Array; dbh: Float32Array }
+interface Stand { t: TileState; key: string; x0: number; x1: number; z0: number; z1: number; n: number; f: Float32Array; u: Uint32Array; far: Float32Array; wide: Float32Array; tall: Float32Array; minis: number; mf: Float32Array; mu: Uint32Array; dbh: Float32Array }
 
 const pack = (r: number, g: number, b: number, a: number) => (Math.max(0, Math.min(255, r)) | (Math.max(0, Math.min(255, g)) << 8) | (Math.max(0, Math.min(255, b)) << 16) | (Math.max(0, Math.min(255, a)) << 24)) >>> 0;
 const fr = (v: number) => v - Math.floor(v);
@@ -141,7 +141,7 @@ export function createForest(ctx: RideCtx): Forest {
   oShade.onBeforeShadow = () => { shade.geo.instanceCount = shade.n; };
 
   const quad = new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3), qi = new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1);
-  let far = new Batch(4096, qi, quad), oFar: THREE.Mesh | null = null, farDirty = false;
+  let far = new Batch(4096, qi, quad), oFar: THREE.Mesh | null = null, farDirty = false, season = ctx.season();
   const FARS = 3, sizes = { value: Array.from({ length: SPECIES.length * FARS }, () => new THREE.Vector2(1, 1)) };
   const farSlot = (v: number) => Math.floor(v / STAGES.length) * FARS + Math.max(0, (v % STAGES.length) - 1);
   /** a young tree far away is the middle-aged picture, smaller */
@@ -191,7 +191,7 @@ export function createForest(ctx: RideCtx): Forest {
   const pk = { v: 0, s: 1, sy: 1 };
   const buildStand = (t: TileState): Stand => {
     const T = t.built!.inst.tree ?? new Float32Array(0), M = t.built!.inst.mini ?? new Float32Array(0), n = T.length / INST, m = M.length / INST, ox = t.u * RIDE_TILE, oz = -t.w * RIDE_TILE, season = ctx.season();
-    const s: Stand = { key: t.key, x0: ox, x1: ox + RIDE_TILE, z0: oz - RIDE_TILE, z1: oz, n, f: new Float32Array(n * F), u: new Uint32Array(n * U), far: new Float32Array(n * F), wide: new Float32Array(n), tall: new Float32Array(n), dbh: new Float32Array(n), minis: m, mf: new Float32Array(m * F), mu: new Uint32Array(m * U) };
+    const s: Stand = { t, key: t.key, x0: ox, x1: ox + RIDE_TILE, z0: oz - RIDE_TILE, z1: oz, n, f: new Float32Array(n * F), u: new Uint32Array(n * U), far: new Float32Array(n * F), wide: new Float32Array(n), tall: new Float32Array(n), dbh: new Float32Array(n), minis: m, mf: new Float32Array(m * F), mu: new Uint32Array(m * U) };
     for (let i = 0; i < n; i++) {
       const a = i * INST, o = i * F, kind = T[a + 5], seed = T[a + 6];
       pick(kind, T[a + 4], seed, pk);
@@ -316,6 +316,11 @@ export function createForest(ctx: RideCtx): Forest {
       for (const m of [mNear, mMid, mMini, mFar]) if (m.alphaToCoverage !== msaa()) { m.alphaToCoverage = msaa(); m.needsUpdate = true; }
       ease = 1;
       bake();
+      // the new season shows at once, not when the tiles have been built again
+      if (season === ctx.season()) return;
+      season = ctx.season();
+      for (const s of stands.values()) stands.set(s.key, buildStand(s.t));
+      farDirty = true;
     },
     each(x, z, r, f) {
       for (const s of stands.values()) {

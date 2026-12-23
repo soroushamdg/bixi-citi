@@ -121,6 +121,11 @@ export interface World {
   /** resolves when everything within `r` metres of a place is built and on screen */
   ready(x: number, z: number, r?: number): Promise<void>;
   hoodAt(x: number, z: number): string;
+  /**
+   * true when houses hide an upright thing: centre, radius, absolute height of its top. For the eye of this frame, from late() on;
+   * errs on the side of false. Shadows still need what it hides.
+   */
+  hidden(x: number, z: number, r: number, top: number): boolean;
   /** where tiles stream around; the camera unless a teleport or the map says otherwise */
   focus: THREE.Vector3;
   readonly pending: number;

@@ -5,6 +5,7 @@ import type { BuildCtx } from "../../core/build";
 import { MAT, type Mat, type RGB } from "../../core/mesh";
 import type { Sty } from "./face";
 import { storeysFor } from "./layout";
+import type { Kin } from "./complex";
 
 export type WallUse = "front" | "alley" | "rear" | "side" | "party";
 export interface Shop { at: number; w: number; trade: number; index: number }
@@ -15,12 +16,18 @@ export interface Wall {
   setback: number; civic: number; shops: Shop[];
   /** ground at both ends, metres above the building's base */
   g0: number; g1: number;
+  /** height above the base up to which another part of the same tower stands in front, at l along the wall */
+  cover?: (l: number) => number;
 }
 export interface Look {
   /** front, and the cheaper wall used on the sides and back */
   front: Sty; back: Sty; stone: Sty; base: Sty;
   /** painted wood: window frames, doors, cornice; and the ironwork */
   trim: RGB; door: RGB; cornice: RGB; iron: RGB; rail: number;
+  /** the moving part of the windows, often lighter than the casing */
+  sash?: RGB;
+  /** paint or slate on a mansard */
+  slate?: RGB;
 }
 export interface Plan {
   g: RideBuilding; walls: Wall[]; base: number; h: number;
@@ -50,7 +57,7 @@ const BUFF: RGB[] = [[236, 242, 250], [222, 228, 236], [242, 240, 232], [212, 22
 const PAINTED: RGB[] = [[224, 218, 206], [196, 190, 180], [136, 76, 66], [120, 132, 128], [206, 176, 120], [92, 108, 124], [232, 230, 224]];
 /** window and cornice paint on the Plateau: mostly white and cream, then the brave ones */
 const TRIM: RGB[] = [
-  [238, 236, 230], [238, 236, 230], [230, 224, 208], [236, 234, 228], [44, 46, 48], [40, 42, 44], [36, 66, 52], [110, 34, 36], [36, 58, 92], [58, 46, 40], [44, 104, 104],
+  [238, 236, 230], [238, 236, 230], [230, 224, 208], [236, 234, 228], [44, 46, 48], [40, 42, 44], [44, 66, 56], [104, 44, 44], [52, 66, 90], [66, 56, 50], [74, 104, 102],
 ];
 const DOOR: RGB[] = [
   [150, 34, 32], [30, 78, 60], [28, 60, 110], [214, 158, 40], [36, 118, 122], [96, 44, 88], [206, 92, 36], [40, 42, 46], [122, 70, 38], [236, 232, 222], [86, 124, 74], [70, 108, 148], [164, 48, 70],
@@ -65,12 +72,14 @@ function lookOf(g: RideBuilding, wx: number, wy: number, rnd: () => number): Loo
   const a = follow ? row(1) : rnd(), t = follow ? row(2) * 0.8 + rnd() * 0.2 : rnd();
   const trim = pick(TRIM, follow ? row(3) * 0.7 + rnd() * 0.3 : rnd());
   const look: Look = {
-    front: brick(a < 0.5 ? 0 : a < 0.74 ? 1 : a < 0.93 ? 2 : 3, t),
-    back: brick(rnd() < 0.6 ? 0 : 1, rnd()),
+    front: brick(a < 0.44 ? 0 : a < 0.72 ? 1 : a < 0.93 ? 2 : 3, t),
+    back: brick(rnd() < 0.34 ? 0 : 1, rnd()),
     stone: S(MAT.limestone, [226, 222, 214]), base: S(MAT.concrete, [205, 202, 196]),
     trim, door: pick(DOOR, rnd()), cornice: rnd() < 0.7 ? trim : pick(TRIM, rnd()),
     iron: pick(IRON_C, follow ? row(4) * 0.75 : rnd()), rail: rnd() < 0.55 ? 1 : 2,
   };
+  // dark casings mostly hold cream sashes: all-dark windows read as holes from across the street
+  if (Math.max(...trim) < 130 && hash(g.i | 0, 3, 5) < 0.62) look.sash = [226, 220, 204];
   switch (g.s) {
     case STYLE.greystone:
       look.front = S(MAT.greystone, pick<RGB>([[255, 255, 255], [236, 234, 230], [222, 222, 220], [255, 250, 240]], t));
@@ -222,7 +231,9 @@ const ringWalls = (b: BuildCtx, g: RideBuilding, r: Flat, outer: boolean): Wall[
   return out;
 };
 
-export function planOf(b: BuildCtx, tile: RideTile, g: RideBuilding): Plan | null {
+export function planOf(b: BuildCtx, tile: RideTile, g: RideBuilding, kin: Kin | null = null): Plan | null {
+  const { h: high, l: count } = g, floor = (g.m ?? 0) / 100;
+  if (kin && kin.lead !== g) g = { ...g, i: kin.lead.i, s: kin.lead.s, y: kin.lead.y };
   const r = g.r[0];
   if (!r || r.length < 6) return null;
   const walls = g.r.flatMap((q, i) => ringWalls(b, g, q, i === 0));
@@ -234,12 +245,13 @@ export function planOf(b: BuildCtx, tile: RideTile, g: RideBuilding): Plan | nul
   }
   cx /= 3 * area || 1; cy /= 3 * area || 1; area /= 2;
   if (area < 2) return null;
-  const rnd = b.rng(g.i), h = Math.max(2.4, g.h / 100), shops = walls.some((w) => w.shops.length > 0);
+  // `h` is the top above the ground, also for parts that start higher up
+  const rnd = b.rng(g.i), h = Math.max(1, high / 100 - floor, floor ? 0 : 2.4), shops = walls.some((w) => w.shops.length > 0);
   // the ground the house was set out from: the middle of its widest front, on the raised (kerb-high) side
   const fronts = walls.filter((w) => w.use === "front"), main = fronts.reduce<Wall | null>((a, w) => (!a || w.L > a.L ? w : a), null);
   const ground = main ? (main.g0 + main.g1) / 2 : walls.reduce((s, w) => s + (w.g0 + w.g1) / 2, 0) / walls.length;
   const base = ground + 0.15 + (g.m ?? 0) / 100;
-  for (const w of walls) { w.g0 += 0.15 - base; w.g1 += 0.15 - base; }
+  for (const w of walls) { w.g0 += 0.15 - base + floor; w.g1 += 0.15 - base + floor; if (kin) w.cover = (l) => kin.cover(w.x0 + w.ax * l - w.az * 0.4, w.z0 + w.az * l + w.ax * 0.4) - floor; }
   const room = fronts.reduce((m, w) => Math.min(m, w.setback), 9), s = g.s;
   let plinth = 0.15;
   if (!shops && fronts.length) {
@@ -261,7 +273,7 @@ export function planOf(b: BuildCtx, tile: RideTile, g: RideBuilding): Plan | nul
   const pitched = roof !== "flat";
   const parapet = s === STYLE.church ? 0 : pitched ? (roof === "gable" ? 0.1 : 0.55) : s === STYLE.shed || s === STYLE.warehouse ? 0.25 : s === STYLE.towerGlass || s === STYLE.towerConcrete || s === STYLE.office || s === STYLE.industrial || s === STYLE.civic ? 1.1 : s === STYLE.plex || s === STYLE.greystone || s === STYLE.brickRow ? 0.85 : 0.6;
   const big = s === STYLE.industrial || s === STYLE.warehouse || s === STYLE.civic || s === STYLE.office;
-  const levels = roof === "mansard" || (roof === "gable" && g.l > 1 && s !== STYLE.shed) ? g.l - 1 : g.l;
+  const levels = roof === "mansard" || (roof === "gable" && g.l > 1 && s !== STYLE.shed) ? g.l - 1 : floor ? Math.max(1, Math.round((count * h) / (h + floor))) : count;
   const { n, fh } = s === STYLE.church ? { n: 1, fh: eave - plinth } : storeysFor(eave, levels, plinth, parapet, 2.45, big || shops ? 6 : 4.6, big ? 4 : 3.2);
   return {
     g, walls, base, h, n, fh, plinth, parapet, rnd, rand: rnd(), home: Math.floor(rnd() * 64), shops, cx, cz: -cy, area, roof, eave, rx, rz,

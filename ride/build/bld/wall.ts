@@ -1,7 +1,8 @@
 /** Walls with openings, and what fills the openings: windows, doors, garage doors. */
 import { MAT, type RGB } from "../../core/mesh";
 import { int, paneSize, WINDOW, type Face, type IronPen, type Sty } from "./face";
-import type { Look, Plan } from "./plan";
+import type { BuildCtx } from "../../core/build";
+import type { Look, Plan, Shop } from "./plan";
 
 /** muntin pattern */
 export const SASH = { hung: 0, casement: 1, single: 2, slider: 3, small: 4, steel: 5, triple: 6, wide: 7 } as const;
@@ -31,6 +32,8 @@ export interface Kit {
   p: Plan; look: Look; iron: IronPen;
   /** 2 every moulding · 1 frames only · 0 bare panes: for big or hidden walls */
   detail: 0 | 1 | 2;
+  /** a shopfront made by hand (ride/build/signature); true when it took the place */
+  shop?(b: BuildCtx, k: Kit, f: Face, s: Shop, l0: number, l1: number, top: number, g: (l: number) => number, room: number): boolean;
   sign(f: Face, l: number, y: number, d: number, w: number, h: number, kind: number, value: number, style: number, ink: RGB, board: RGB, night: number, across?: 1 | -1): void;
 }
 
@@ -116,6 +119,14 @@ export function opening(k: Kit, wf: Face, wallSty: Sty, o: Open): void {
     f.pane(a, b, c, d, at, 0, 0, b - a, d - c, 0.95, 0.65);
   };
   const paint = (c: RGB) => f.m.style(MAT.woodPaint, c, { rand: f.rand });
+  /** the wooden casing: a frame the width of a hand, just behind the face of the wall */
+  const casing = () => {
+    const e = 0.075, D = -Math.min(0.045, r * 0.35), t = y1 - arch;
+    paint(trim);
+    f.rect(l0, l0 + e, y0, t, D, 0.95, 0.85).rect(l1 - e, l1, y0, t, D, 0.95, 0.85).side(l0 + e, -r, D, y0, t, 1, 0.7).side(l1 - e, -r, D, y0, t, -1, 0.7);
+    if (!arch) f.rect(l0 + e, l1 - e, t - e, t, D, 0.75).flat(l0 + e, l1 - e, -r, D, t - e, -1, 0.5);
+    else for (let i = 0; i < ARC; i++) { const t0 = i / ARC, t1 = (i + 1) / ARC, a = y1 - drop(arch, w, t0), b = y1 - drop(arch, w, t1); f.strip(l0 + w * t0, l0 + w * t1, a - e, b - e, a, b, D, 0.75); }
+  };
   if (o.t === "door") {
     const tr = o.transom ?? 0.45, y2 = y1 - arch - (tr ? tr : 0), F = 0.07, d = -r;
     paint(trim);
@@ -147,8 +158,9 @@ export function opening(k: Kit, wf: Face, wallSty: Sty, o: Open): void {
   /* windows */
   pane(l0, l1, y0, y1, -r);
   if (k.detail === 0) return;
-  const sash = o.sash ?? SASH.hung, F = sash === SASH.steel ? 0.045 : 0.065, d = -r + 0.035, top = y1 - arch;
-  paint(trim);
+  const sash = o.sash ?? SASH.hung, cased = full && r > 0.08 && r < 0.2 && w > 0.6 && sash !== SASH.steel, F = sash === SASH.steel ? 0.045 : cased ? 0.125 : 0.065, d = -r + 0.035, top = y1 - arch;
+  if (cased) casing();
+  paint(o.trim ?? k.look.sash ?? trim);
   f.rect(l0, l0 + F, y0, top, d, 0.85, 0.7).rect(l1 - F, l1, y0, top, d, 0.85, 0.7);
   f.rect(l0 + F, l1 - F, y0, y0 + F * 1.2, d, 0.9);
   f.rect(l0 + F, l1 - F, top - F, y1, d, 0.6);
@@ -168,6 +180,35 @@ export function opening(k: Kit, wf: Face, wallSty: Sty, o: Open): void {
       break;
     }
   }
+}
+
+/**
+ * A windowless side: common brick, never as clean as the front. Decades leave parging, tin cladding, whitewash, the
+ * outline of a house that is gone, and new brick where an opening was filled.
+ */
+export function blank(k: Kit, f: Face, sty: Sty, g0: number, g1: number, top: number, b0 = -0.35): void {
+  const L = f.L, seed = (k.p.rand * 97.3 + f.ax * 31.7 + L * 5.13) % 1, r = Math.abs(seed), q = (i: number) => { const v = Math.sin((r * 91 + i * 12.9898) * 78.233) * 43758.5453; return v - Math.floor(v); };
+  f.set(sty).strip(0, L, g0 + b0, g1 + b0, top, top, 0, 0.62, 0.95);
+  const low = Math.max(g0, g1), H = top - low;
+  if (L < 4.5 || H < 4 || H > 18) return;
+  f = f.fine;
+  if (r < 0.26) { // parged against the damp, with a ragged upper edge
+    const h = low + H * (0.22 + q(1) * 0.3), n = Math.min(14, Math.round(L / 1.3)), Y = (i: number) => h + (q(i + 3) - 0.5) * 0.7;
+    f.m.style(MAT.stucco, [168 + q(2) * 24, 164 + q(2) * 24, 156 + q(2) * 22], { rand: f.rand });
+    for (let i = 0; i < n; i++) f.strip((L * i) / n, (L * (i + 1)) / n, g0 + ((g1 - g0) * i) / n - 0.2, g0 + ((g1 - g0) * (i + 1)) / n - 0.2, Y(i), Y(i + 1), 0.012, 0.6, 1);
+  } else if (r < 0.42) { // tin
+    f.m.style(MAT.metalSheet, [[176, 178, 176], [148, 152, 150], [186, 178, 164]][Math.floor(q(1) * 3)] as unknown as RGB, { rand: f.rand });
+    f.rect(0.05, L - 0.05, low + 0.5 + q(2) * 1.5, top - 0.12, 0.03, 0.75, 1).flat(0.05, L - 0.05, 0, 0.03, low + 0.5 + q(2) * 1.5, -1, 0.5);
+  } else if (r < 0.6) { // the lower house that stood here
+    const a = L * q(1) * 0.25, z = L * (0.7 + q(2) * 0.3), h = low + H * (0.45 + q(3) * 0.25), m = (a + z) / 2, up = q(4) < 0.4 ? 1.4 : 0;
+    f.m.style(MAT.brickPainted, [182 + q(5) * 34, 174 + q(5) * 32, 158 + q(5) * 28], { rand: f.rand });
+    f.strip(a, m, low - 0.2, low - 0.2, h, h + up, 0.01, 0.6, 1).strip(m, z, low - 0.2, low - 0.2, h + up, h, 0.01, 0.6, 1);
+    f.m.style(MAT.roofTar, [255, 255, 255]).shade(0.9); f.strip(a, m, h, h + up, h + 0.16, h + up + 0.16, 0.02).strip(m, z, h + up, h, h + up + 0.16, h + 0.16, 0.02);
+  }
+  // filled openings, and the flashing under the roof
+  if (r > 0.42) { f.m.style(r > 0.8 ? MAT.concrete : MAT.brickBuff, [214, 208, 200], { rand: q(7) }); const n = Math.floor(q(8) * 4); for (let i = 0; i < n; i++) { const l = 1 + q(20 + i) * (L - 2.6), y = low + 1.2 + Math.floor(q(30 + i) * (H / 3.2)) * 3.1; if (y + 1.6 < top) f.rect(l, l + 0.85, y, y + 1.5, 0.022, 0.9); } }
+  f.m.style(MAT.metalPaint, [120, 122, 122]); f.box(0, L, top - 0.14, top + 0.02, 0, 0.045, "fb");
+  if (q(9) < 0.6) { const l = 0.5 + q(10) * (L - 1); f.m.style(MAT.metalPaint, [96, 98, 98]); f.box(l, l + 0.09, low, top - 0.1, 0, 0.09, "flr", 1, 0.7); }
 }
 
 /** the strip between the ground and the ground floor, following a slope; basement windows if there is room */

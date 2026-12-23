@@ -10,6 +10,7 @@
  */
 import * as THREE from "three";
 import { INST } from "../core/build";
+import type { PassFrustum } from "../core/cells";
 import { geometryOf } from "../core/world";
 import type { ModuleFactory, RideModule, TileState } from "../core/types";
 import { LENS, PLATE, model, type ModelName } from "../build/street/models";
@@ -31,7 +32,7 @@ interface Kind { from: string; hi: ModelName; reach: number; swap?: number; lo?:
 const KINDS: Kind[] = [
   { from: "lampCobra", hi: "lampCobra", reach: 750, swap: 70, lo: "lampCobraFar" }, { from: "lampGlobe", hi: "lampGlobe", reach: 450, swap: 45, lo: "lampGlobeFar" },
   { from: "signal", hi: "signal", reach: 420, swap: 70, lo: "signalFar" }, { from: "signal", hi: "signalArm", reach: 300, flag: 1 },
-  { from: "post", hi: "post", reach: 130 }, { from: "utilityPole", hi: "utilityPole", reach: 320 },
+  { from: "post", hi: "post", reach: 130 }, { from: "utilityPole", hi: "utilityPole", reach: 320, swap: 45, lo: "utilityPoleFar" },
   { from: "hydrant", hi: "hydrant", reach: 90 }, { from: "bench", hi: "bench", reach: 90 }, { from: "bin", hi: "bin", reach: 80 }, { from: "bikeRack", hi: "bikeRack", reach: 75 }, { from: "bike", hi: "bike", reach: 85 },
   { from: "planter", hi: "planter", reach: 95 }, { from: "mailbox", hi: "mailbox", reach: 100 }, { from: "bollard", hi: "bollard", reach: 80 }, { from: "table", hi: "table", reach: 80 },
   { from: "cone", hi: "cone", reach: 110 }, { from: "barrier", hi: "barrier", reach: 120 }, { from: "parkingMeter", hi: "parkingMeter", reach: 90 },
@@ -49,41 +50,70 @@ export const createProps: ModuleFactory = (ctx): PropsModule => {
   ctx.scene.add(root);
 
   /* ---------- instanced models ---------- */
+  /** instances nearest first, so that a shadow map can take the few it reaches */
+  class Batch extends THREE.InstancedMesh {
+    all = 0; dist = new Float32Array(0); tall = 2;
+    intersectsFrustum(f: THREE.Frustum): boolean {
+      const pass = (f as PassFrustum).pass;
+      if (!pass) return this.all > 0;
+      // a tall thing outside the map can still throw its shadow into it; 6: how far the camera moves between two gathers
+      const far = pass.reach + 6 + Math.min(60, (this.tall * Math.hypot(pass.fall.x, pass.fall.z)) / Math.max(0.05, -pass.fall.y));
+      let a = 0, b = this.all;
+      while (a < b) { const m = (a + b) >> 1; if (this.dist[m] < far) a = m + 1; else b = m; }
+      this.count = a;
+      return a > 0;
+    }
+    onAfterShadow = () => { this.count = this.all; };
+  }
+  /** what a gather collects before it is sorted; shared by all pools */
+  let bag = new Float32Array(256 * 19), order = new Float64Array(256);
   class Pool {
-    mesh: THREE.InstancedMesh; n = 0;
+    mesh: Batch; n = 0;
     constructor(name: ModelName, private shadow: boolean, private tinted = false) {
       this.mesh = this.make(geometryOf(model(name)), 64);
       this.mesh.name = `prop:${name}`;
+      this.mesh.geometry.computeBoundingBox();
+      this.mesh.tall = this.mesh.geometry.boundingBox!.max.y;
     }
     private make(g: THREE.BufferGeometry, cap: number) {
-      const m = new THREE.InstancedMesh(g, ctx.worldMaterial, cap);
-      m.frustumCulled = false; m.castShadow = this.shadow; m.receiveShadow = true; m.matrixAutoUpdate = false; m.count = 0; m.visible = false;
+      const m = new Batch(g, ctx.worldMaterial, cap);
+      m.castShadow = this.shadow; m.receiveShadow = true; m.matrixAutoUpdate = false; m.count = 0; m.visible = false; m.dist = new Float32Array(cap);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       if (this.tinted) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
       root.add(m);
       return m;
     }
-    add(e: ArrayLike<number>, c?: THREE.Color) {
-      const cap = this.mesh.instanceMatrix.count;
-      if (this.n === cap) {
-        const old = this.mesh;
-        this.mesh = this.make(old.geometry, cap * 2);
-        this.mesh.name = old.name;
-        (this.mesh.instanceMatrix.array as Float32Array).set(old.instanceMatrix.array);
-        if (old.instanceColor) (this.mesh.instanceColor!.array as Float32Array).set(old.instanceColor.array);
-        root.remove(old); old.dispose();
-      }
-      (this.mesh.instanceMatrix.array as Float32Array).set(e, this.n * 16);
-      if (c && this.mesh.instanceColor) c.toArray(this.mesh.instanceColor.array, this.n * 3);
+    add(e: ArrayLike<number>, d: number, c?: THREE.Color) {
+      const o = this.n * 19;
+      if (o === bag.length) { const b = new Float32Array(o * 2), k = new Float64Array(this.n * 2); b.set(bag); k.set(order); bag = b; order = k; }
+      bag.set(e, o);
+      if (c) c.toArray(bag, o + 16);
+      // whole centimetres, then the place in the bag
+      order[this.n] = Math.round(d * 100) * 65536 + this.n;
       this.n++;
     }
     done() {
-      this.mesh.count = this.n; this.mesh.visible = this.n > 0;
-      this.mesh.instanceMatrix.needsUpdate = true;
-      if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+      const n = this.n, cap = this.mesh.instanceMatrix.count;
+      if (n > cap) {
+        const old = this.mesh;
+        this.mesh = this.make(old.geometry, Math.max(n, cap * 2));
+        this.mesh.name = old.name; this.mesh.tall = old.tall;
+        root.remove(old); old.dispose();
+      }
+      const m = this.mesh, M = m.instanceMatrix.array as Float32Array, C = m.instanceColor?.array as Float32Array | undefined;
+      order.subarray(0, n).sort();
+      for (let i = 0; i < n; i++) {
+        const k = order[i] % 65536, o = k * 19;
+        for (let j = 0; j < 16; j++) M[i * 16 + j] = bag[o + j];
+        if (C) for (let j = 0; j < 3; j++) C[i * 3 + j] = bag[o + 16 + j];
+        m.dist[i] = (order[i] - k) / 6553600;
+      }
+      m.count = m.all = n; m.visible = n > 0;
+      m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
   }
-  const pools = KINDS.map((k) => ({ k, hi: new Pool(k.hi, true, k.hi === "bike"), lo: k.lo ? new Pool(k.lo, false) : null }));
+  const pools = KINDS.map((k) => ({ k, hi: new Pool(k.hi, true, k.hi === "bike"), lo: k.lo ? new Pool(k.lo, true) : null }));
 
   /* ---------- printed faces and lenses ---------- */
   const atlas = new Atlas(ctx.renderer, ctx.q.level === "low" ? 1024 : 2048);
@@ -170,23 +200,23 @@ export const createProps: ModuleFactory = (ctx): PropsModule => {
   const gather = () => {
     const cx = ctx.camera.position.x, cz = ctx.camera.position.z, q = reachK();
     lx = cx; lz = cz; dirty = false;
-    for (const p of pools) { p.hi.n = 0; if (p.lo) p.lo.n = 0; }
-    for (const t of tiles.values()) {
-      const ox = t.u * RIDE_TILE, oz = -t.w * RIDE_TILE, inst = t.built!.inst;
-      for (const p of pools) {
-        const L = inst[p.k.from];
+    for (const p of pools) for (const far of [false, true]) {
+      const pool = far ? p.lo : p.hi, S = p.lo ? p.k.swap! * Math.max(0.7, q) : Infinity, R0 = far ? S : 0, R1 = far ? p.k.reach * q : Math.min(S, p.k.reach * q);
+      if (!pool) continue;
+      pool.n = 0;
+      for (const t of tiles.values()) {
+        const ox = t.u * RIDE_TILE, oz = -t.w * RIDE_TILE, L = t.built!.inst[p.k.from];
         if (!L) continue;
-        const R = (p.k.reach * q) ** 2, S = p.lo ? (p.k.swap! * Math.max(0.7, q)) ** 2 : Infinity;
         for (let i = 0; i < L.length; i += INST) {
           if (p.k.flag && !L[i + 7]) continue;
-          const x = L[i] + ox, z = L[i + 2] + oz, d = (x - cx) ** 2 + (z - cz) ** 2;
-          if (d > R) continue;
+          const x = L[i] + ox, z = L[i + 2] + oz, d = Math.sqrt((x - cx) ** 2 + (z - cz) ** 2);
+          if (d > R1 || d <= R0) continue;
           place(x, L[i + 1], z, L[i + 3], L[i + 4]);
-          (d > S ? p.lo! : p.hi).add(E, p.k.hi === "bike" ? BIKES[Math.floor(L[i + 6] * BIKES.length) % BIKES.length] : undefined);
+          pool.add(E, d, p.k.hi === "bike" ? BIKES[Math.floor(L[i + 6] * BIKES.length) % BIKES.length] : undefined);
         }
       }
+      pool.done();
     }
-    for (const p of pools) { p.hi.done(); p.lo?.done(); }
 
     // printed faces
     near.length = 0;

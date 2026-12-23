@@ -5,41 +5,60 @@
  *   extra["signs"]  SIGN floats per board, see bld/sign.ts
  */
 import { STYLE } from "@/lib/ride/format";
+import { RIDE_TILE } from "@/lib/ride/geo";
 import type { Builder } from "../core/build";
 import { MAT, MeshWriter, type RGB } from "../core/mesh";
-import { blockWall, glassWall, shedWall } from "./bld/blocks";
+import { blockWall, buried, glassWall, shedWall } from "./bld/blocks";
 import { church } from "./bld/church";
+import { complexes, type Kin } from "./bld/complex";
 import { Face, IRON, IronPen } from "./bld/face";
 import { houseBack, houseFront, houseSide, type Site } from "./bld/houses";
 import { far } from "./bld/lod1";
 import { Occupancy, planOf, type Plan, type Wall } from "./bld/plan";
-import { flatRoof, gable, gableRoof, inset, lid, ringsOf, roofThings, skirt, type FlatRoof, type Ring } from "./bld/roof";
+import { flatRoof, gable, gableRoof, inset, lid, ringsOf, roofThings, skirt, SLATE, type FlatRoof, type Ring } from "./bld/roof";
 import { signRow } from "./bld/sign";
-import { opening, SASH, type Kit } from "./bld/wall";
+import { blank, opening, SASH, type Kit } from "./bld/wall";
+import { insideExtra } from "../far/places";
+import { farSignature, nearSignature, signatureOf } from "./signature";
 
 const DOMESTIC = new Set<number>([STYLE.plex, STYLE.greystone, STYLE.brickRow]);
 
 export const buildings: Builder = (b) => {
-  const { tile } = b, m = b.mesh("bld");
+  const { tile } = b, m = b.mesh("bld"), kin = complexes(tile.bld);
+  // ride/modules/landmarks.ts draws these on top of the same outlines
+  const taken = (p: Plan) => insideExtra(tile.u * RIDE_TILE + p.cx, tile.w * RIDE_TILE - p.cz);
   if (b.lod === 1) {
-    for (const g of tile.bld) {
-      if (g.lm) continue;
-      const p = planOf(b, tile, g);
-      if (p) far(m, p, ringsOf(p), (w) => faceOf(m, m, p, w), (r, _i, by) => slopeIn(p, r, by));
-    }
+    tile.bld.forEach((g, index) => {
+      const sig = signatureOf(g);
+      if (g.lm && !sig) return;
+      const p = planOf(b, tile, g, kin[index]);
+      if (!p || taken(p)) return;
+      sig?.tune?.(p);
+      const face = (w: Wall) => faceOf(m, m, p, w);
+      if (sig && farSignature(sig, b, m, p, face)) return;
+      if (kin[index]) p.walls = p.walls.filter((w) => buried(w) < p.h - 0.3);
+      far(m, p, ringsOf(p), face, (r, _i, by) => slopeIn(p, r, by));
+    });
     return;
   }
   const occ = new Occupancy(tile.bld), iron = new MeshWriter(), signs: number[] = [];
   tile.bld.forEach((g, index) => {
-    if (g.lm) return;
-    const p = planOf(b, tile, g);
-    if (!p) return;
+    const sig = signatureOf(g);
+    if (g.lm && !sig) return;
+    const p = planOf(b, tile, g, kin[index]);
+    if (!p || taken(p)) return;
+    sig?.tune?.(p);
     const k: Kit = {
       p, look: p.look, iron: new IronPen(iron), detail: 2,
       sign: (f, l, y, d, w, h, kind, value, style, ink, board, night, across) => signRow(signs, index, f, l, y, d, w, h, kind, value, style, ink, board, night, across),
     };
     const s: Site = { b, occ, self: index + 1, k, p, seg: (x0, z0, x1, z1, y) => b.seg(x0, z0, x1, z1, y) };
-    near(s, m, ringsOf(p));
+    const face = (w: Wall) => faceOf(m, b.mesh("trim:ns"), p, w);
+    // the few places modelled by hand; they may leave walls and roof to the kit
+    if (!sig || !nearSignature(sig, s, m, face)) {
+      near(s, m, ringsOf(p), kin[index], (f, w) => sig?.front?.(s, f, w) ?? false);
+      sig?.extra?.(s, m, face);
+    }
     if (!g.m) for (const w of p.walls) b.seg(w.x0, w.z0, w.x0 + w.ax * w.L, w.z0 + w.az * w.L, p.base + p.h);
   });
   if (iron.ni) {
@@ -61,7 +80,7 @@ function slopeIn(p: Plan, r: Ring, by: number): { top: Ring; front: boolean[] } 
   return top && { top, front };
 }
 
-function near(s: Site, m: MeshWriter, rings: Ring[]): void {
+function near(s: Site, m: MeshWriter, rings: Ring[], kin: Kin | null, own: (f: Face, w: Wall) => boolean): void {
   const { p, k, b } = s, st = p.g.s, small = b.mesh("trim:ns"), face = (w: Wall) => faceOf(m, small, p, w), { look } = p;
   const fronts = p.walls.filter((w) => w.use === "front");
   /* the main front: on a corner, the side without a party wall behind it is only a flank */
@@ -76,7 +95,9 @@ function near(s: Site, m: MeshWriter, rings: Ring[]): void {
   const lean = p.roof === "mansard" || p.roof === "false" ? slopeIn(p, rings[0], p.roof === "mansard" ? 0.95 : 0.5) : null;
   if (!lean && (p.roof === "mansard" || p.roof === "false")) { p.roof = "flat"; p.eave = p.h; }
   for (const w of p.walls) {
+    if (kin && buried(w) > p.h - 0.3) continue;
     const f = face(w);
+    if (own(f, w)) continue;
     if (st === STYLE.shed) shedWall(s, f, w);
     else if (st === STYLE.towerGlass) glassWall(s, f, w, w === main);
     else if (!DOMESTIC.has(st)) blockWall(s, f, w, w === main);
@@ -86,7 +107,7 @@ function near(s: Site, m: MeshWriter, rings: Ring[]): void {
       houseFront(s, f, w, w === main || same || (w.setback > 1.2 && w.L < 9.5 && w.civic > 0));
     } else if (w.use === "rear" || w.use === "alley") houseBack(s, f, w);
     else if (w.use === "side") houseSide(s, f, w);
-    else f.set(look.back).strip(0, w.L, w.g0 - 0.35, w.g1 - 0.35, p.eave, p.eave, 0, 0.7, 1);
+    else blank(k, f, look.back, w.g0, w.g1, p.eave);
   }
   if (p.g.m) { m.style(MAT.panel, [190, 190, 186], { rand: p.rand, extra: 1 }); lid(m, rings, p.base, -1, 0.6); }
 
@@ -101,7 +122,7 @@ function near(s: Site, m: MeshWriter, rings: Ring[]): void {
   let roof: FlatRoof;
   if (lean) {
     const r = rings[0], e = p.base + p.eave;
-    m.style(MAT.slate, [225, 225, 235], { rand: p.rand });
+    m.style(MAT.slate, look.slate ?? SLATE, { rand: p.rand });
     skirt(m, r, e, lean.top, top, 0.9, 1, (q) => lean.front[q]);
     // the other walls carry on upwards; backs already went the whole way
     m.style(look.back.mat, look.back.rgb, { rand: p.rand });
@@ -109,8 +130,9 @@ function near(s: Site, m: MeshWriter, rings: Ring[]): void {
     roof = flatRoof(k, m, [lean.top, ...rings.slice(1)], top, 0.12, { w: 0.18 });
     for (const w of fronts) if (w.L > 3) mansardFront(s, face(w), w);
   } else roof = flatRoof(k, m, rings, top, Math.min(p.parapet * 0.6, 0.9), { roof: modern ? { mat: MAT.gravel, rgb: [236, 236, 236] } : undefined, w: p.h > 20 ? 0.4 : 0.24, cope: DOMESTIC.has(st) || st === STYLE.shed ? undefined : { mat: MAT.concrete, rgb: [214, 212, 206] } });
+  if (kin && kin.cover(p.cx, p.cz) - (p.g.m ?? 0) / 100 > p.h) return;
   if (st !== STYLE.shed && p.area > 24) roofThings(k, face(first), roof, { kind: DOMESTIC.has(st) || p.area < 200 ? "house" : "block" });
-  if (p.area > 380 && p.n > 4) penthouse(s, face(first), roof.y - p.base);
+  if (p.area > 380 && p.n > 4 && (!kin || kin.lead.i === p.g.i && kin.lead.h === p.g.h)) penthouse(s, face(first), roof.y - p.base);
   if (st === STYLE.industrial && p.area > 500 && p.n > 2 && p.rand < 0.5) waterTank(s, face(first), roof.y - p.base);
 }
 
@@ -149,7 +171,7 @@ function mansardFront(s: Site, f: Face, w: Wall): void {
       const c = (w.L * (i + 0.5)) / n, W = tower ? 0.9 : 1.3, top = p.h + (tower ? 1.5 : 0.55);
       f.m.style(MAT.woodPaint, look.cornice, { rand: p.rand });
       f.tri3([c - W, y, 0.1], [c + W, y, 0.1], [c, top, 0.02]);
-      f.m.style(MAT.slate, [225, 225, 235], { rand: p.rand });
+      f.m.style(MAT.slate, look.slate ?? SLATE, { rand: p.rand });
       f.quad([c - W - 0.1, y, 0.2], [c, top + 0.1, 0.1], [c, top + 0.1, -back - 0.5], [c - W - 0.1, y, -back]).quad([c, top + 0.1, 0.1], [c + W + 0.1, y, 0.2], [c + W + 0.1, y, -back], [c, top + 0.1, -back - 0.5]);
       f.m.style(MAT.woodPaint, look.trim); f.box(c - 0.03, c + 0.03, top, top + 0.55, -0.05, 0.01, "fklrt");
     }

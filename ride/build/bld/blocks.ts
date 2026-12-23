@@ -7,7 +7,7 @@ import { bays } from "./layout";
 import { clearDepth, pick, type Plan, type Wall } from "./plan";
 import { shopfront } from "./shops";
 import { deck, railing, stoop } from "./stairs";
-import { cornice, foundation, SASH, wall, type Open, type Row, type Sash } from "./wall";
+import { blank, cornice, foundation, SASH, wall, type Open, type Row, type Sash } from "./wall";
 
 /** a stretch of wall whose windows the shader draws: high floors and the second level of detail (see KIND.facade) */
 export const BAY: Record<number, number> = { 0: 2.5, 1: 2.4, 2: 2.6, 3: 3.2, 4: 3, 5: 3.4, 6: 1.5, 7: 3, 8: 2.8, 9: 2.4, 10: 4, 11: 6, 12: 3.2, 13: 4.5, 14: 5, 15: 3.8 };
@@ -48,6 +48,10 @@ export function blockWall(s: Site, f: Face, w: Wall, main: boolean): void {
   const party = w.use === "party", clear = party || L < 1.2 ? 0 : front ? Math.min(w.setback, 5) : clearDepth(b, s.occ, s.self, w, 0.2, L - 0.2, 2.2);
   // above its neighbours a tall block has windows on every side; what they hide costs one quad
   if (party && L > 3 && p.h > 17) { f.set(sty).strip(0, L, w.g0 - 0.3, w.g1 - 0.3, y[0], y[0]); facade(f, sty, 0, L, y[0], y[0], y[n], sp.pattern, 0, n, (y[n] - y[0]) / n, int(p.home)); f.set(sty).rect(0, L, y[n], top); return; }
+  // the foot of this wall is inside another part of the tower: only what rises above it shows
+  const low = buried(w);
+  if (low > 5) { if (low < y[n] - 1.5) facade(f, sty, 0, L, y[0], y[0], y[n], sp.pattern, 0, n, (y[n] - y[0]) / n, int(p.home)); else f.set(sty).rect(0, L, y[0], y[n]); f.set(sty).rect(0, L, y[n], top); return; }
+  if (!front && (party || clear < 0.7) && L > 4.5) { blank(k, f, sty, w.g0, w.g1, top); return; }
   if (party || L < 1.2 || (!front && clear < 0.7)) { foundation(k, f, look.base, w.g0, w.g1, y[0]); f.set(sty).rect(0, L, y[0], top, 0, 0.85, 1); if (front) topOff(s, f, w, main); return; }
 
   const pitch = sp.pitch, count = Math.max(1, Math.round(L / pitch)), many = p.walls.reduce((a, q) => a + q.L, 0) / pitch * n;
@@ -231,12 +235,45 @@ function topOff(s: Site, f: Face, w: Wall, main: boolean): void {
   else if (st !== STYLE.industrial && st !== STYLE.oldMontreal) { f.m.style(MAT.metalPaint, st === STYLE.condo || st === STYLE.modernLow ? look.trim : [168, 170, 168], { rand: f.rand }); f.box(0, L, top - 0.16, top + 0.02, 0, 0.05, "fb"); }
 }
 
+/** height up to which a wall stands inside other parts of its tower, everywhere along it */
+export function buried(w: Wall): number {
+  if (!w.cover) return 0;
+  let h = 1e9;
+  for (let i = 0; i < 7 && h > 0; i++) h = Math.min(h, w.cover((w.L * (i + 0.5)) / 7));
+  return h;
+}
+/** the stretches of a wall where nothing covers height y */
+function openRuns(w: Wall, y: number, step = 1.5): Array<[number, number]> {
+  if (!w.cover) return [[0, w.L]];
+  const out: Array<[number, number]> = [], n = Math.max(1, Math.round(w.L / step));
+  for (let i = 0; i < n; i++) {
+    const a = (w.L * i) / n, z = (w.L * (i + 1)) / n, q = out[out.length - 1];
+    if (w.cover((a + z) / 2) > y) continue;
+    if (q && q[1] === a) q[1] = z; else out.push([a, z]);
+  }
+  return out;
+}
+
 /** glass tower: a stone or glass podium, then a curtain wall with its mullions standing proud */
 export function glassWall(s: Site, f: Face, w: Wall, main: boolean): void {
   const { p, k, b } = s, { look } = p, y = levels(p), n = p.n, L = w.L, g = (l: number) => w.g0 + ((w.g1 - w.g0) * l) / L;
   const extra = glassOf(p), frame = extra & 3;
   foundation(k, f, look.base, w.g0, w.g1, y[0]);
   if (w.use === "party") { if (n > 1 && L > 2) { f.set(look.back).rect(0, L, y[0], y[1]); curtain(f, look.front, 0, L, y[1], y[n], 1, n - 1, 1.5, extra); f.set(look.front).rect(0, L, y[n], p.h); } else f.set(look.back).rect(0, L, y[0], p.h, 0, 0.8, 1); return; }
+  const top = p.h;
+  /* mullions, bands and copings stop where another part of the tower begins */
+  const trims = () => {
+    f.m.style(MAT.metalPaint, look.trim, { rand: f.rand });
+    for (const [a, z] of openRuns(w, y[1] + 0.1)) f.box(a, z, y[1] - 0.25, y[1] + 0.1, 0, 0.18, "ftb");
+    const mod = Math.max(1, Math.round(L / 1.5)), step = frame === 3 ? 4 : L > 60 ? 2 : 1;
+    if (frame !== 1) for (let i = 0; i <= mod; i += step) {
+      const l = (L * i) / mod, from = Math.max(y[1] + 0.1, w.cover ? w.cover(l) + 0.1 : 0);
+      if (from < top - 0.5) f.box(Math.max(0, l - 0.035), Math.min(L, l + 0.035), from, top, 0, frame === 2 ? 0.3 : 0.12, "flr");
+    }
+    else for (let i = 2; i <= n; i++) for (const [a, z] of openRuns(w, y[i] + 0.35)) f.box(a, z, y[i] - 0.5, y[i] + 0.35, 0, 0.09, "ftb");
+    for (const [a, z] of openRuns(w, top)) f.box(a, z, top - 0.35, top + 0.03, 0, 0.14, "ftb");
+  };
+  if (buried(w) > y[1]) { if (n > 1) curtain(f, look.front, 0, L, y[1], y[n], 1, n - 1, 1.5, extra); f.set(look.front).rect(0, L, y[n], p.h); trims(); return; }
   // ground floor: tall glass between stone piers
   const shops = w.shops.map((q) => ({ q, a: Math.max(0.15, q.at), z: Math.min(L - 0.15, q.at + q.w) })).filter((v) => v.z - v.a > 1.8), rows: Row[] = [{ y0: y[0], y1: y[1], o: [], a0: 0.8 }], late: Array<() => void> = [];
   for (const v of shops) { rows[0].o.push({ t: "none", l0: v.a, l1: v.z, y0: y[0] - 0.001, y1: y[1] - 0.2 }); late.push(() => shopfront(b, k, f, v.q, v.a, v.z, y[1] - 0.2, g, w.setback)); }
@@ -244,15 +281,10 @@ export function glassWall(s: Site, f: Face, w: Wall, main: boolean): void {
   k.detail = 1;
   wall(k, f, look.stone, 0, L, rows);
   late.forEach((q) => q());
-  const top = p.h, yn = y[n];
+  const yn = y[n];
   if (n > 1) curtain(f, look.front, 0, L, y[1], yn, 1, n - 1, 1.5, extra);
   f.set(look.front).rect(0, L, yn, top);
-  f.m.style(MAT.metalPaint, look.trim, { rand: f.rand });
-  f.box(0, L, y[1] - 0.25, y[1] + 0.1, 0, 0.18, "ftb");
-  const mod = Math.max(1, Math.round(L / 1.5)), step = frame === 3 ? 4 : L > 60 ? 2 : 1;
-  if (frame !== 1) for (let i = 0; i <= mod; i += step) { const l = (L * i) / mod; f.box(Math.max(0, l - 0.035), Math.min(L, l + 0.035), y[1] + 0.1, top, 0, frame === 2 ? 0.3 : 0.12, "flr"); }
-  else for (let i = 2; i <= n; i++) f.box(0, L, y[i] - 0.5, y[i] + 0.35, 0, 0.09, "ftb");
-  f.box(0, L, top - 0.35, top + 0.03, 0, 0.14, "ftb");
+  trims();
   if (main && !shops.length && L > 8) { const c = L / 2; f.m.style(MAT.metalPaint, look.trim); f.box(c - 3, c + 3, y[1] - 0.9, y[1] - 0.6, 0, Math.min(2.4, Math.max(0.5, w.setback - 0.3)), "ftblr"); }
   k.detail = 2;
 }

@@ -213,6 +213,11 @@ const utilityPole: Make = (w) => {
   w.style(MAT.rubber, [90, 90, 92]); tube(w, [[-0.08, 7.78, 0.36], [-0.3, 8.2, 0.2], [-0.4, 8.6, -0.1]], 0.008, 3); w.bar([0.14, 0, 0.05], [0.115, 6.6, 0.05], 0.014, 4);
   w.style(MAT.metalPaint, [180, 184, 184]); block(w, 0, 1.6, -0.15, 0.1, 0.14, 0.01);
 };
+const utilityPoleFar: Make = (w) => {
+  w.style(MAT.wood, [150, 134, 118]); lathe(w, 0, 0, 0, [0.16, -0.2, 0.15, 0.6, 0.105, 9.2], 5);
+  w.box([0, 8.45, 0], 1, 0, -1.1, 1.1, 0, 0.11, -0.15, -0.06, "");
+  w.style(MAT.metalPaint, [156, 160, 160]); lathe(w, 0.02, 6.7, 0.36, [0, 0, 0.21, 0.02, 0.22, 0.8, 0, 0.88], 6);
+};
 /** wire positions across the pole's cross-arm */
 export const WIRE_X = [-0.95, -0.4, 0.4, 0.95] as const, WIRE_Y = 8.7;
 const mailbox: Make = (w) => {
@@ -370,7 +375,7 @@ const flag: Make = (w) => {
 };
 
 const MAKE = {
-  lampCobra, lampCobraFar, lampGlobe, lampGlobeFar, signal, signalArm, signalFar, post, hydrant, bench, bin, bikeRack, bike, planter, utilityPole, mailbox, bollard, table, cone, barrier, parkingMeter,
+  lampCobra, lampCobraFar, lampGlobe, lampGlobeFar, signal, signalArm, signalFar, post, hydrant, bench, bin, bikeRack, bike, planter, utilityPole, utilityPoleFar, mailbox, bollard, table, cone, barrier, parkingMeter,
   busShelter, metro, metroNouveau, fountain, statue, playground, picnic, flag,
 };
 export type ModelName = keyof typeof MAKE;

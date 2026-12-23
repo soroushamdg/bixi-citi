@@ -6,7 +6,7 @@ import { curtain, facade, glassOf } from "./blocks";
 import { spire, towersOf } from "./church";
 import { levels } from "./houses";
 import { type Plan, type Wall } from "./plan";
-import { gable, gableRoof, lid, skirt, type Ring } from "./roof";
+import { gable, gableRoof, lid, skirt, SLATE, type Ring } from "./roof";
 
 export function far(m: MeshWriter, p: Plan, rings: Ring[], face: (w: Wall) => Face, slope: (r: Ring, i: number, by: number) => { top: Ring; front: boolean[] } | null): void {
   const { look } = p, st = p.g.s, y = levels(p), wallTop = p.roof === "flat" ? p.h : p.eave, tower = st === STYLE.towerGlass, home = int(p.home);
@@ -42,7 +42,7 @@ export function far(m: MeshWriter, p: Plan, rings: Ring[], face: (w: Wall) => Fa
   if (pitched) {
     const s = slope(rings[0], 0, p.roof === "mansard" ? 0.95 : 0.5);
     if (s) {
-      m.style(MAT.slate, [225, 225, 235], { rand: p.rand });
+      m.style(MAT.slate, look.slate ?? SLATE, { rand: p.rand });
       skirt(m, rings[0], base + p.eave, s.top, base + p.h, 1, 1, (k) => s.front[k]);
       m.style(MAT.roofTar, [255, 255, 255], { rand: p.rand }); lid(m, [s.top, ...rings.slice(1)], base + p.h);
       return;

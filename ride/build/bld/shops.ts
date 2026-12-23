@@ -22,6 +22,7 @@ const LETTERS: Partial<Record<Trade, number[]>> = {
 
 /** The shop fills l0…l1 of a hole in the wall from the ground to `top`; `g` is the ground at l, relative to the base. */
 export function shopfront(b: BuildCtx, k: Kit, wf: Face, s: Shop, l0: number, l1: number, top: number, g: (l: number) => number, room: number): void {
+  if (k.shop?.(b, k, wf, s, l0, l1, top, g, room)) return;
   let f = wf.fine;
   const w = l1 - l0, trade = TRADES[s.trade] ?? "other", vacant = trade === "vacant", rnd = b.rng((k.p.g.i ^ (s.index * 7919 + 13)) | 0);
   const bright = BRIGHT_TRADES.has(trade), [board, ink] = vacant ? [[92, 92, 90] as RGB, [240, 240, 236] as RGB] : pick(bright && rnd() < 0.75 ? BRIGHT : rnd() < 0.6 ? DARK : LIGHT, rnd());

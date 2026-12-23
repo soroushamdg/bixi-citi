@@ -1,0 +1,28 @@
+/* What the BIXI parts say over the picture: a card at the dock, the name of a passing ride, the curtain between places. */
+.bx{position:absolute;inset:0;overflow:hidden;pointer-events:none;color:var(--ink,#eef0f4);font:15px/1.5 var(--body,system-ui)}
+.rd-app:not([data-phase=ride]) .bx>:not(.bx-curtain){visibility:hidden}
+.bx p{margin:0}
+.bx-card{position:absolute;right:var(--sr,20px);top:50%;transform:translateY(-54%);width:304px;padding:18px 20px 17px;border-radius:14px;background:rgba(20,23,29,.92);box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 4px 18px rgba(0,0,0,.22);transition:opacity .3s,translate .3s}
+.bx-card[data-off],.bx-label[data-off],.bx-curtain[data-off]{opacity:0}
+.bx-card[data-off]{translate:14px 0}
+.bx-card h3{margin:0;font:500 18px/1.28 var(--display,system-ui);letter-spacing:-.01em;text-wrap:balance}
+.bx-card .bx-sub{margin-top:4px;font-size:13.5px;line-height:1.4;color:var(--ink-2,#c1c7d3)}
+.bx-nums{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:14px;margin-top:16px}
+.bx-nums b{display:block;font:500 21px/1.1 var(--display,system-ui);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.bx-nums b small{font:400 13px/1 var(--body,system-ui);letter-spacing:0;color:var(--ink-2,#c1c7d3)}
+.bx-nums span{display:block;margin-top:5px;font-size:13px;line-height:1.2;color:var(--ink-3,#a0a8b8)}
+.bx-bars{display:grid;gap:11px;margin-top:16px}
+.bx-bars div{display:grid;grid-template-columns:1fr auto;gap:5px 10px;font-size:14px;line-height:1.2}
+.bx-bars b{font-weight:500;font-variant-numeric:tabular-nums}
+.bx-bars i{grid-column:1/-1;height:6px;border-radius:6px;background:linear-gradient(90deg,var(--c) var(--w),rgba(233,235,241,.13) 0)}
+.bx-foot{margin-top:15px!important;padding-top:12px;border-top:1px solid rgba(233,235,241,.14);font-size:13px;line-height:1.45;color:var(--ink-3,#a0a8b8)}
+.bx-label{position:absolute;left:0;top:0;padding:7px 12px 8px;border-radius:9px;background:rgba(20,23,29,.88);font-size:13.5px;line-height:1.35;white-space:nowrap;transition:opacity .2s}
+.bx-label b{font-weight:500;font-variant-numeric:tabular-nums}
+.bx-label span{color:var(--ink-2,#c1c7d3)}
+.bx-label::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:12px;background:rgba(238,240,244,.8)}
+.bx-curtain{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;padding:0 24px;background:#14171d;text-align:center;transition:opacity .45s}
+.bx-curtain strong{max-width:24ch;font:500 clamp(22px,2.6vw,32px)/1.2 var(--display,system-ui);letter-spacing:-.02em;text-wrap:balance}
+.bx-curtain span{font-size:15px;color:var(--ink-2,#c1c7d3)}
+@media (max-width:760px),(max-height:520px){.bx-card{top:auto;bottom:calc(var(--sb,20px) + 280px);transform:none;width:min(290px,calc(100% - 32px));padding:14px 16px}.bx-foot{display:none}}
+@media (max-height:520px){.bx-card{bottom:auto;top:62px}}
+@media (prefers-reduced-motion:reduce){.bx *{transition:none!important}}

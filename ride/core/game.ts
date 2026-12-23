@@ -12,6 +12,7 @@ import type { Bus, Clock, PlayerState, RideCtx, RideModule } from "./types";
 import { createLight, type LightCore } from "../modules/light";
 import { createWorldMaterial } from "../modules/materials";
 import { MODULES } from "../modules";
+import { measure, print, rideOff, watch, type Watch } from "./perf";
 
 export async function fetchGz(url: string): Promise<ArrayBuffer> {
   const r = await fetch(url);
@@ -41,8 +42,11 @@ export async function createRide(canvas: HTMLCanvasElement, opts: GameOptions = 
   const say = (progress: number, loadText?: string) => rideUI.setState(loadText ? { progress, loadText } : { progress });
   say(0.02, "Opening the city");
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false, reversedDepthBuffer: true });
   const gl = renderer.getContext(), ext = gl.getExtension("WEBGL_debug_renderer_info");
+  // near = 1, far = 0 in floats: millimetres still count at 500 m although the near plane is 8 cm away. three leaves
+  // polygon offsets as they were, which would push the wrong way
+  if (renderer.capabilities.reversedDepthBuffer) { const offset = gl.polygonOffset; gl.polygonOffset = (f, u) => offset.call(gl, -f, -u); }
   const gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
   const st = () => rideUI.getState();
   const q = qualityFor(st().settings.picture, gpu);
@@ -60,7 +64,7 @@ export async function createRide(canvas: HTMLCanvasElement, opts: GameOptions = 
   camera.rotation.order = "YXZ";
   const clock: Clock = { t: 0, dt: 0, real: 0, realDt: 0, minute: st().settings.minute, frame: 0 };
   const bus = createBus();
-  const world = createWorld(scene, index, terrain, q, st().settings.season);
+  const world = createWorld(scene, index, terrain, q, st().settings.season, gl as WebGL2RenderingContext);
   const player: PlayerState = {
     pos: new THREE.Vector3(), vel: new THREE.Vector3(), heading: 0, speed: 0, lean: 0, steer: 0, pitch: 0, wheelie: 0,
     crank: 0, cadence: 0, airborne: false, surface: 1, riding: false,
@@ -93,16 +97,21 @@ export async function createRide(canvas: HTMLCanvasElement, opts: GameOptions = 
 
   /* size */
   let W = 1, H = 1;
-  const resize = () => {
-    W = Math.max(2, canvas.clientWidth); H = Math.max(2, canvas.clientHeight);
+  let stale = false;
+  const resize = (again = true) => {
+    const w = Math.max(2, canvas.clientWidth), h = Math.max(2, canvas.clientHeight);
+    if (!again && w === W && h === H) return;
+    W = w; H = h;
     renderer.setPixelRatio(q.dpr);
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
     light.resize(W, H);
+    stale = true;
     rideUI.setState({ size: `${Math.round(W * q.dpr)}×${Math.round(H * q.dpr)}` });
   };
-  const ro = new ResizeObserver(resize);
+  // a new size empties the canvas after this frame was drawn: draw again at once, or it flashes black
+  const ro = new ResizeObserver(() => { resize(false); if (stale && clock.frame && !opts.manual) { renderer.info.reset(); light.render(); } });
   ro.observe(canvas);
   resize();
 
@@ -133,7 +142,7 @@ export async function createRide(canvas: HTMLCanvasElement, opts: GameOptions = 
   };
   let fpsT = 0, fpsN = 0, prevSettings = st().settings;
 
-  const step = (realDt: number) => {
+  const step = (realDt: number, draw = true) => {
     const s = st(), run = MODE[s.phase].run;
     clock.realDt = realDt; clock.real += realDt;
     clock.dt = run ? Math.min(0.05, realDt) : 0;
@@ -153,9 +162,13 @@ export async function createRide(canvas: HTMLCanvasElement, opts: GameOptions = 
     for (const m of mods) try { m.update?.(); } catch (e) { oops(m.name, e); }
     if (s.phase !== "map") world.focus.copy(camera.position);
     world.update(clock.frame);
+    // what the houses hide, before anyone chooses what to draw
+    world.sight(camera.position);
     for (const m of mods) try { m.late?.(); } catch (e) { oops(m.name, e); }
     camera.updateMatrixWorld();
     light.update();
+    stale = false;
+    if (!draw) return;
     renderer.info.reset();
     light.render();
     fpsT += realDt; fpsN++;
@@ -164,19 +177,30 @@ export async function createRide(canvas: HTMLCanvasElement, opts: GameOptions = 
   const seen = new Set<string>();
   const oops = (n: string, e: unknown) => { const k = n + String(e); if (!seen.has(k)) { seen.add(k); console.error(`module ${n}`, e); } };
 
+  let meter: Watch | null = null, meterEnd = 0;
   const loop = (now: number) => {
     if (stopped) return;
     raf = requestAnimationFrame(loop);
     const dt = Math.min(0.25, (now - last) / 1000);
     last = now;
-    if (!document.hidden) step(dt);
+    if (document.hidden) return;
+    const t0 = performance.now();
+    step(dt);
+    if (!meter) return;
+    meter.mark(performance.now() - t0);
+    if (now > meterEnd) { print(meter.report()); meter.stop(); meter = null; }
   };
   player.riding = true;
   rideUI.setState({ progress: 1, phase: "ride", gpu });
+  // the camera and the rider's limbs find their places in the first steps; the first drawing makes every shader and
+  // sends every texture. All of that happens before the loading screen goes
+  step(1 / 60, false); step(1 / 60, !opts.manual);
   if (!opts.manual) raf = requestAnimationFrame(loop);
 
-  return {
+  const handle = {
     ctx, step, modules: mods,
+    /** ride a minute and report what it cost; see perf.ts */
+    measure: (seconds?: number, drawEvery?: number) => measure(handle, seconds, drawEvery),
     stats: () => ({ ...renderer.info.render, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, tiles: [...world.tiles()].length, pending: world.pending }),
     /** move somewhere else and wait until it is built */
     async go(lat: number, lon: number, heading = 0) {
@@ -196,5 +220,10 @@ export async function createRide(canvas: HTMLCanvasElement, opts: GameOptions = 
       renderer.dispose();
     },
   };
+  if (!opts.manual && new URLSearchParams(location.search).get("perf")) {
+    // on a real card: /ride?perf=1 rides a minute by itself, then prints what it cost
+    meter = watch(handle); meterEnd = performance.now() + 60_000; rideOff(ctx, 62);
+  }
+  return handle;
 }
 export type RideHandle = Awaited<ReturnType<typeof createRide>>;

@@ -7,7 +7,11 @@ varying vec3 vDir;
 void main() {
   vec4 p = inverse(projectionMatrix) * vec4(position.xy, 1.0, 1.0);
   vDir = transpose(mat3(viewMatrix)) * (p.xyz / p.w);
+  #ifdef USE_REVERSED_DEPTH_BUFFER
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+  #else
   gl_Position = vec4(position.xy, 1.0, 1.0);
+  #endif
 }`;
 
 export const SKY_FRAG = /* glsl */ `

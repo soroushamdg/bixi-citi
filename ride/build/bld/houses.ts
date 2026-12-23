@@ -6,8 +6,9 @@ import { IRON, type Face, type Sty } from "./face";
 import { bays, mirrorUnit, plexUnit, splitUnits, type PlexUnit } from "./layout";
 import { clearDepth, pick, type Occupancy, type Plan, type Wall } from "./plan";
 import { shopfront } from "./shops";
+import { SLATE } from "./roof";
 import { balconies, brackets, deck, flight, railing, spiral, stoop } from "./stairs";
-import { cornice, foundation, opening, SASH, wall, type Kit, type Open, type Row, type Sash } from "./wall";
+import { blank, cornice, foundation, opening, SASH, wall, type Kit, type Open, type Row, type Sash } from "./wall";
 
 export interface Site { b: BuildCtx; occ: Occupancy; self: number; k: Kit; p: Plan; seg: (x0: number, z0: number, x1: number, z1: number, y: number) => void }
 
@@ -38,7 +39,7 @@ const taste = (s: Site): Taste => {
 export function houseFront(s: Site, f: Face, w: Wall, main: boolean): void {
   const { p, k, b } = s, { rnd, look } = p, t = taste(s), y = levels(p), n = p.n, stone = p.g.s === STYLE.greystone, row = p.g.s === STYLE.brickRow;
   // a wooden porch and its stairs get the same paint
-  if (t.wood) look.iron = look.trim;
+  if (t.wood) look.iron = look.trim = porch(look.trim, p.rand);
   const L = w.L, reach = Math.min(w.setback, 9), room = L > 3 ? Math.min(reach, clearDepth(b, s.occ, s.self, w, 0.3, L - 0.3, Math.min(6.5, reach)) + 0.1) : 0;
   const rows: Row[] = Array.from({ length: n }, (_, i) => ({ y0: y[i], y1: i === n - 1 ? (p.roof === "flat" ? p.h : p.eave) : y[i + 1], o: [], a0: i ? 0.95 : 0.8, a1: i === n - 1 ? 0.6 : 0.92 }));
   const basement: Array<[number, number]> = [], late: Array<() => void> = [];
@@ -122,6 +123,8 @@ export function houseFront(s: Site, f: Face, w: Wall, main: boolean): void {
   late.forEach((q) => q());
   crown(s, f, w, t, stone, y);
 }
+/** porches are painted soberly; only a few owners match them to brightly coloured windows */
+const porch = (c: RGB, r: number): RGB => (Math.max(...c) - Math.min(...c) < 26 || r > 0.86 ? c : pick<RGB>([[232, 230, 222], [222, 216, 200], [198, 198, 192], [62, 78, 68], [104, 84, 66]], r / 0.86));
 const DOORS: RGB[] = [[150, 34, 32], [30, 78, 60], [28, 60, 110], [214, 158, 40], [36, 118, 122], [96, 44, 88], [206, 92, 36], [40, 42, 46], [122, 70, 38], [236, 232, 222], [70, 108, 148]];
 
 function pumpkin(f: Face, l: number, y: number, d: number, rnd: () => number): void {
@@ -186,7 +189,7 @@ function bayWindow(s: Site, f: Face, l0: number, l1: number, proj: number, y: nu
   }
   const o = 0.24, ring: Array<[number, number]> = [[l0 - o, turret ? -0.6 : 0], [l0 + proj - o * 0.4, proj + o], [l1 - proj + o * 0.4, proj + o], [l1 + o, turret ? -0.6 : 0]];
   const c = (l0 + l1) / 2;
-  f.m.style(turret ? MAT.slate : MAT.metalSheet, turret ? [225, 225, 235] : [150, 158, 156], { rand: f.rand });
+  f.m.style(turret ? MAT.slate : MAT.metalSheet, turret ? look.slate ?? SLATE : [150, 158, 156], { rand: f.rand });
   if (!turret) { // a low tin roof back to the wall
     const H = top + 0.45, a = [l0 + proj * 0.8, H, 0], z = [l1 - proj * 0.8, H, 0], P = ring.map(([l, d]) => [l, top, d]);
     f.tri3(P[0], P[1], a).quad(P[1], P[2], z, a).tri3(P[2], P[3], z);
@@ -296,7 +299,7 @@ export function houseBack(s: Site, f: Face, w: Wall): void {
 export function houseSide(s: Site, f: Face, w: Wall): void {
   const { p, k, b } = s, y = levels(p), n = p.n, L = w.L, open = L > 2.2 && clearDepth(b, s.occ, s.self, w, 0.2, L - 0.2, 1.4) > 0.9;
   const top = p.roof === "flat" || p.roof === "false" ? (p.roof === "false" ? p.eave : p.h) : p.eave;
-  if (!open) { f.set(p.look.back); f.strip(0, L, w.g0 - 0.35, w.g1 - 0.35, y[0], y[0], 0, 0.5, 0.8).rect(0, L, y[0], top, 0, 0.8, 1); return; }
+  if (!open) { blank(k, f, p.look.back, w.g0, w.g1, top); return; }
   k.detail = 1;
   const rows: Row[] = Array.from({ length: n }, (_, i) => {
     const [a, z] = tall(y[i], y[i + 1], 0.9, 1.45);

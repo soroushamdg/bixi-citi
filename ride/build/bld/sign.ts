@@ -4,7 +4,7 @@ import type { Face } from "./face";
 
 /**
  * floats per board: x, y, z of the lower left corner seen from the front · direction along it (x, z) · width, height (m) ·
- * kind (0 shop name, 1 number, 2 "À LOUER") · building index in the tile · shop index or number · lettering style 0…5 ·
+ * kind (0 shop name, 1 number, 2 "À LOUER", 3 the words of a hand-made front, see ../signature/words.ts) · building index in the tile · shop index or number · lettering style 0…5 ·
  * ink and board colour as 0xrrggbb · brightness at night 0…1
  */
 export const SIGN = 14;

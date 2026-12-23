@@ -188,7 +188,7 @@ const FALL: Record<number, RGB[]> = {
 };
 const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const PLAIN: RGB[] = [[204, 156, 58], [176, 112, 50], [150, 96, 54]];
-/** Fallen leaves: drifts against the kerb, stragglers on the road and pavement, thickest under real trees. */
+/** Fallen leaves: the flat strip against the kerb, thickest under real trees. Single leaves lie in ride/trees/litter.ts. */
 export function leaves(P: Plan, w: MeshWriter, rng: () => number) {
   const cell = 10, N = T / cell + 2, near = new Map<number, number[]>();
   for (const [k, x, y] of P.tile.tree) {
@@ -208,15 +208,6 @@ export function leaves(P: Plan, w: MeshWriter, rng: () => number) {
     }
     return Math.min(1, s);
   };
-  const one = (x: number, y: number, lift: number) => {
-    const c = FALL[kind] ?? PLAIN, col = c[Math.floor(rng() * c.length)], a = rng() * 6.3, s = 0.035 + rng() * 0.035, h = P.D.h(x, y) + lift + 0.007, k = 0.75 + rng() * 0.4, cu = rng() * 0.018;
-    shade(w, MAT.plain, col, k);
-    const ca = Math.cos(a) * s, sa = Math.sin(a) * s, tip = 1.35;
-    const b = w.vert(x + ca * tip, h + cu, -(y + sa * tip), 0.1, 0.98, 0, 0, 0);
-    w.vert(x - sa * 0.95 - ca * 0.1, h, -(y + ca * 0.95 - sa * 0.1), 0, 1, 0, 0, 0); w.vert(x - ca * 0.9, h + cu * 0.6, -(y - sa * 0.9), 0, 1, 0, 0, 0); w.vert(x + sa * 0.95 - ca * 0.1, h, -(y - ca * 0.95 - sa * 0.1), 0, 1, 0, 0, 0);
-    w.tri(b, b + 1, b + 2).tri(b, b + 2, b + 3);
-  };
-  let left = 3000;
   for (const k of P.kerbs) {
     if (k.low === SURF.rail || k.low === SURF.parking) continue;
     let prev = -1;
@@ -239,24 +230,7 @@ export function leaves(P: Plan, w: MeshWriter, rng: () => number) {
           if (prev >= 0) for (let e = 0; e < 2; e++) w.tri(prev + e, prev + e + 1, v + e + 1).tri(prev + e, v + e + 1, v + e);
           prev = v;
         } else prev = -1;
-        // loose ones: thick at the drift's edge, few out in the lane, some up on the pavement
-        for (let q = (0.25 + g * 1.6) * f * 1.5 * rng(); q > 0.25 && left > 0; q -= 0.5) {
-          const u = rng(), d = u < 0.55 ? W * 0.8 + rng() * 0.3 : u < 0.8 ? rng() * rng() * 3.2 : -rng() * 2.2, t = (rng() - 0.5) * 0.5, X = x + dy * d + dx * t, Y = y - dx * d + dy * t;
-          if (X < 0 || Y < 0 || X > T || Y > T) continue;
-          const up = P.at(X, Y) < 0 || P.polys[P.at(X, Y)].up;
-          if ((d < 0) !== up || (d < 0 && d > -0.18)) continue;
-          one(X, Y, up ? P.lift(X, Y) : 0); left--;
-        }
       }
-    }
-  }
-  // lawns and squares under the trees
-  for (const [k, x, y] of P.tile.tree) {
-    if (k === TREE.spruce || k === TREE.pine) continue;
-    for (let q = 0; q < 26 && left > 0; q++) {
-      const a = rng() * 6.3, r = Math.sqrt(rng()) * 5, X = x / 100 + Math.cos(a) * r, Y = y / 100 + Math.sin(a) * r, i = P.at(X, Y);
-      if (X < 0 || Y < 0 || X > T || Y > T || i < 0 || P.polys[i].s === SURF.water) continue;
-      kind = k; one(X, Y, P.polys[i].up ? P.lift(X, Y) : 0); left--;
     }
   }
 }
@@ -268,6 +242,12 @@ export function water(b: BuildCtx, P: Plan, w: MeshWriter) {
     if (q.s !== SURF.water) continue;
     let y0 = q.z;
     if (!Number.isFinite(y0)) { y0 = Infinity; for (const r of q.rings) for (let i = 0; i < r.length; i += 2) y0 = Math.min(y0, b.h(r[i], r[i + 1]) - 0.25); }
+    else {
+      // the survey flew over drained park ponds: fill them up again. Rivers and docks are down at the harbour's level
+      let bank = Infinity;
+      for (const r of q.rings) for (let i = 0; i < r.length; i += 2) bank = Math.min(bank, b.h(r[i], r[i + 1]));
+      if (y0 > 15 && bank - y0 > 1.6 && bank - y0 < 3) y0 += 1.5;
+    }
     P.D.pieces(q.rings, (r) => triangulate(r, (p, idx) => {
       for (let i = 0; i < idx.length; i++) out.push(p[idx[i] * 2], y0, -p[idx[i] * 2 + 1]);
       if (b.lod) return;

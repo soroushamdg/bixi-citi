@@ -70,6 +70,7 @@ const MIME = { ".js": "text/javascript", ".json": "application/json", ".html": "
 const srv = createServer((q, r) => {
   const p = decodeURIComponent(new URL(q.url, "http://x").pathname);
   if (p === "/") { r.setHeader("content-type", "text/html"); return r.end('<!doctype html><style>html,body{margin:0;height:100%;background:#000}canvas{width:100vw;height:100vh;display:block}</style><canvas></canvas><div id="ui"></div><script type="module" src="/__b/entry.js"></script>'); }
+  if (p === "/favicon.ico") { r.statusCode = 204; return r.end(); }
   const f = join(root, "public", p);
   const body = files.get(p) ?? (f.startsWith(join(root, "public")) && existsSync(f) && statSync(f).isFile() ? readFileSync(f) : null);
   if (!body) { r.statusCode = 404; return r.end(); }
@@ -88,7 +89,7 @@ try {
   const say = (t) => { if (!seen.has(t) && seen.size < 60) { seen.add(t); log(t); } };
   page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") say(`[${m.type()}] ${m.text().slice(0, 900)}`); });
   page.on("pageerror", (e) => { code = 1; say(`[pageerror] ${e.stack?.slice(0, 900) ?? e.message}`); });
-  page.on("response", (r) => { if (r.status() >= 400 && !r.url().endsWith("favicon.ico")) say(`[${r.status()}] ${r.url()}`); });
+  page.on("response", (r) => { if (r.status() >= 400) say(`[${r.status()}] ${r.url()}`); });
   await page.goto(`http://127.0.0.1:${srv.address().port}/`);
   await page.waitForFunction(() => globalThis.boot);
   const at = opt.at?.split(",").map(Number);

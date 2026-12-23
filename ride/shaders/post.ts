@@ -5,7 +5,14 @@ const DEPTH = /* glsl */ `
 uniform highp sampler2D tDepth;
 uniform vec2 uScale; // part of the target in use (dynamic resolution)
 uniform vec4 uProj;  // near, far, tan(fov/2) * aspect, tan(fov/2)
-float viewZ(vec2 uv) { highp float z = textureLod(tDepth, uv * uScale, 0.0).r; return uProj.x * uProj.y / (uProj.y - z * (uProj.y - uProj.x)); }
+float viewZ(vec2 uv) {
+  highp float z = textureLod(tDepth, uv * uScale, 0.0).r;
+#ifdef USE_REVERSED_DEPTH_BUFFER
+  return uProj.x * uProj.y / (uProj.x + z * (uProj.y - uProj.x));
+#else
+  return uProj.x * uProj.y / (uProj.y - z * (uProj.y - uProj.x));
+#endif
+}
 vec3 viewPos(vec2 uv) { float z = viewZ(uv); return vec3((uv * 2.0 - 1.0) * uProj.zw * z, -z); }
 `;
 

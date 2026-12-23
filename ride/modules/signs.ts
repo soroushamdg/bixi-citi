@@ -9,6 +9,7 @@ import * as THREE from "three";
 import { KIND, MAT } from "../core/mesh";
 import type { ModuleFactory, TileState } from "../core/types";
 import { SIGN } from "../build/bld/sign";
+import { WORDS } from "../build/signature/words";
 
 /* ---------- ironwork ---------- */
 
@@ -125,7 +126,7 @@ export const boardName = (s: string) => s.replace(/\s*\(.*?\)\s*/g, " ").replace
 const css = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
 
 interface Slot { x: number; y: number; w: number }
-interface Job { t: TileState; S: Float32Array; at: number; names: Map<number, Slot>; row: number; rows: number; x: number; y: number; canvas: OffscreenCanvas | HTMLCanvasElement; g: CanvasRenderingContext2D }
+interface Job { t: TileState; S: Float32Array; at: number; names: Map<number | string, Slot>; row: number; rows: number; x: number; y: number; canvas: OffscreenCanvas | HTMLCanvasElement; g: CanvasRenderingContext2D }
 
 export const createSigns: ModuleFactory = (ctx) => {
   const { m: ironMat, depth: ironDepth } = ironMaterials(ctx);
@@ -187,16 +188,19 @@ export const createSigns: ModuleFactory = (ctx) => {
   };
 
   const queue: Job[] = [];
-  const key = (b: number, s: number, blade: boolean) => b * 128 + s * 2 + (blade ? 1 : 0);
+  const blade = (S: Float32Array, i: number) => S[i + 5] / S[i + 6] < 2.2;
+  /** one strip of the atlas per text and shape: shop names by building and shop, the words of hand-made fronts by index, style and colours */
+  const key = (S: Float32Array, i: number) => (S[i + 7] === 3 ? `w${S[i + 9]}|${S[i + 10]}|${S[i + 11]}|${S[i + 12]}|${Math.round((S[i + 5] / S[i + 6]) * 4)}` : S[i + 8] * 128 + S[i + 9] * 2 + (blade(S, i) ? 1 : 0));
+  const lettered = (S: Float32Array, i: number) => S[i + 7] === 0 || S[i + 7] === 3;
   const begin = (t: TileState) => {
     const S = t.built!.extra["signs"] as Float32Array | undefined;
     if (!S?.length) return;
     // measure the boards first: how many rows do they need?
     let x = 0, n = 1;
-    const seen = new Set<number>();
+    const seen = new Set<number | string>();
     for (let i = 0; i < S.length; i += SIGN) {
-      if (S[i + 7] !== 0) continue;
-      const k = key(S[i + 8], S[i + 9], S[i + 6] > 0 && S[i + 5] / S[i + 6] < 2.2);
+      if (!lettered(S, i)) continue;
+      const k = key(S, i);
       if (seen.has(k)) continue;
       seen.add(k);
       const w = widthOf(S[i + 5], S[i + 6]);
@@ -215,10 +219,10 @@ export const createSigns: ModuleFactory = (ctx) => {
     for (; j.at < S.length; j.at += SIGN) {
       if (performance.now() > until) return false;
       const i = j.at;
-      if (S[i + 7] !== 0 || j.row < 0) continue;
-      const w = S[i + 5], h = S[i + 6], k = key(S[i + 8], S[i + 9], w / h < 2.2);
+      if (!lettered(S, i) || j.row < 0) continue;
+      const w = S[i + 5], h = S[i + 6], k = key(S, i);
       if (j.names.has(k)) continue;
-      const name = boardName(t.data.bld[S[i + 8]]?.sh?.[S[i + 9]]?.[4] ?? ""), pw = widthOf(w, h);
+      const name = S[i + 7] === 3 ? WORDS[S[i + 9]] : boardName(t.data.bld[S[i + 8]]?.sh?.[S[i + 9]]?.[4] ?? ""), pw = widthOf(w, h);
       if (j.x + pw + 4 > W) { j.x = 0; j.y++; }
       const ink = css(S[i + 11]), board = css(S[i + 12]), y = j.y * ROW;
       g.fillStyle = board; g.fillRect(j.x, y, pw + 4, ROW);
@@ -244,7 +248,7 @@ export const createSigns: ModuleFactory = (ctx) => {
     };
     for (let i = 0; i < S.length; i += SIGN) {
       const kind = S[i + 7], w = S[i + 5], h = S[i + 6], tint = S[i + 12];
-      if (kind === 0) quad(i, 0, w, names.get(key(S[i + 8], S[i + 9], w / h < 2.2)) ?? null, ROW, S[i + 13], tint);
+      if (kind === 0 || kind === 3) quad(i, 0, w, names.get(key(S, i)) ?? null, ROW, S[i + 13], tint);
       else if (kind === 2) quad(i, 0, w, card, ROW * KEEP, 0, tint);
       else {
         const s = String(S[i + 9]), dw = Math.min(h * 0.36, (w / s.length) * 0.98), x0 = (w - dw * s.length) / 2, stone = S[i + 10] === 1;

@@ -11,12 +11,16 @@
  *   ctx.light.flash(...)          every frame while it shines. rgb 1 = as bright as a street lamp straight below; range ≤ 30 m.
  *                                 The player's own bike lamp is drawn here as a cone: do not flash it.
  *   emissive colours              0.25 = a lit window at night, 1 = a lamp globe, 4 = a headlight; exposure rises about 5× from day to night.
+ *   object.userData.shadowTo      on a direct child of the scene: index of the farthest shadow map it is drawn into. 0 = only the sharp one
+ *                                 around the rider (people, animals, small things), 1 = the street, 3 = all. Left out: all but the farthest.
  *   canopies and leaves           need customDepthMaterial only if they move in the vertex shader; alphaTest maps are handled.
  */
 import * as THREE from "three";
 import { montrealMs, sunPos } from "@/lib/sun";
 import { rideUI, type Season } from "@/lib/ride/store";
+import { look, type PassFrustum, type ShadowPass } from "../core/cells";
 import type { Lighting, Quality, RideCtx } from "../core/types";
+import type { WorldCore } from "../core/world";
 import { ambientSH, bounce, LUT_H, LUT_W, skyAt, skyTable, nightSky, sunColour } from "../shaders/atmosphere";
 import { injectLight } from "../shaders/common";
 import { AO_FRAG, BLUR_FRAG, DOF_FRAG, DOWN_FRAG, FINAL_FRAG, FS_VERT, UP_FRAG } from "../shaders/post";
@@ -31,6 +35,8 @@ export interface LightCore extends Lighting {
   dispose(): void;
   /** share of the drawing buffer's edge the scene is rendered at (0.6…1), steered by frame time */
   scale: number;
+  /** what the card needed for a frame, milliseconds; 0 when it cannot say */
+  readonly gpuMs: number;
   /** uniforms shared by every lit material, for hand-written shaders that want the same light */
   uniforms: Record<string, { value: unknown }>;
 }
@@ -39,12 +45,19 @@ const DATE: Record<Season, string> = { summer: "2026-07-10", autumn: "2026-10-24
 const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 type V3 = [number, number, number];
 
+/** pixels a part of a tile must cover to be drawn */
+const LEAST: Record<Quality["level"], number> = { low: 1.5, standard: 1, high: 0.8, film: 0.5 };
+
+/** what never needs more than the maps around the rider; others say so themselves with userData.shadowTo */
+const SHADOW_TO: Record<string, number> = { player: 0, critters: 0, leaves: 0, stations: 1, people: 1 };
+
 /* lamp field: one half follows the camera closely and is redrawn every frame, the other reaches far */
 const FIELD = 512, NEAR_M = 128, FAR_M = 1000, MAX_LAMPS = 6000, MAX_FLASH = 40;
 
 export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): LightCore {
   const { renderer, scene, camera } = ctx, gl = renderer.getContext() as WebGL2RenderingContext;
   const half = !!gl.getExtension("EXT_color_buffer_float") || !!gl.getExtension("EXT_color_buffer_half_float");
+  const reversed = renderer.capabilities.reversedDepthBuffer;
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -79,12 +92,34 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
     scene.add(l, l.target);
     return l;
   });
+  /* what goes into which map: tiles choose for themselves (core/cells.ts), the rest by userData.shadowTo */
+  const passes: ShadowPass[] = suns.map((l) => ((l.shadow.getFrustum() as PassFrustum).pass = { least: 0, reach: 0, view: null, fall: new THREE.Vector3(0, -1, 0), floor: 0 }));
+  const away: THREE.Object3D[] = [];
+  const everyone = () => { for (const o of away) o.visible = true; away.length = 0; };
+  function casters(i: number) {
+    everyone();
+    const n = radii.length;
+    for (const o of scene.children) {
+      if (!o.visible || o.name === "tiles" || i <= ((o.userData.shadowTo as number | undefined) ?? SHADOW_TO[o.name] ?? n - 2)) continue;
+      o.visible = false; away.push(o);
+    }
+  }
+  // three asks for the frustum right before it walks the casters of a map
+  suns.forEach((l, i) => { const f = l.shadow.getFrustum(); l.shadow.getFrustum = () => { casters(i); return f; }; });
+  /** the picture and a little around it: shadows nobody can see are not drawn */
+  const wide = new THREE.PerspectiveCamera(), wideF = new THREE.Frustum(), wideM = new THREE.Matrix4(), seenDir = suns.map(() => new THREE.Vector3());
+  const widen = (more: number) => {
+    const t = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom, v = Math.min(1.4, Math.atan(t) + more), h = Math.min(1.45, Math.atan(t * camera.aspect) + more);
+    wide.fov = (v * 360) / Math.PI; wide.aspect = Math.tan(h) / Math.tan(v); wide.near = 0.05; wide.far = 5000; wide.updateProjectionMatrix();
+    wideM.copy(camera.matrixWorld).invert().premultiply(wide.projectionMatrix);
+    wideF.setFromProjectionMatrix(wideM);
+  };
   /** half-widths of the maps in use, near to far; the last one is for buildings */
   let radii: number[] = [];
   const last = suns.map(() => ({ x: NaN, z: NaN, dir: new THREE.Vector3(), t: -1e9 }));
   const setShadows = (q: Quality) => {
     U.rideLow.value = q.level === "low" ? 1 : 0;
-    radii = q.level === "low" || q.level === "standard" ? [q.level === "low" ? 13 : 17, q.shadowRange, 430] : [15, 45, q.shadowRange * 1.15, 520];
+    radii = q.level === "low" || q.level === "standard" ? q.level === "low" ? [13, q.shadowRange, 300] : [17, q.shadowRange, 430] : [15, 45, q.shadowRange * 1.15, 480];
     suns.forEach((l, i) => {
       const on = i < radii.length, r = radii[i] ?? 1, c = l.shadow.camera, size = i === radii.length - 1 ? Math.min(2048, q.shadow) : q.shadow;
       l.visible = on;
@@ -95,9 +130,10 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
         // three would add a 4-byte colour buffer nobody reads; one byte is the least WebGL allows
         const m = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, generateMipmaps: false });
         const d = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
-        d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter;
+        d.compareFunction = reversed ? THREE.GreaterEqualCompare : THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter;
         m.depthTexture = d; l.shadow.map = m;
       }
+      (c as unknown as { _reversedDepth: boolean })._reversedDepth = reversed;
       c.left = c.bottom = -r; c.right = c.top = r; c.updateProjectionMatrix();
       U.rideShadowTexel.value.setComponent(i, (2 * r) / size);
       last[i].x = NaN;
@@ -105,18 +141,37 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
   };
   const m4 = new THREE.Matrix4(), ex = new THREE.Vector3(), ey = new THREE.Vector3(), c3 = new THREE.Vector3(), fwd = new THREE.Vector3(), zero = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   let tick = 0;
+  const gaze = new THREE.Vector3(), FAR_PLANE = 4;
   const placeShadows = () => {
     camera.getWorldDirection(fwd); fwd.y *= 0.3; fwd.normalize();
     m4.lookAt(sunDir, zero, UP); m4.extractBasis(ex, ey, c3);
+    camera.getWorldDirection(gaze);
     const n = radii.length, now = ctx.clock.real, high = camera.position.y - ctx.world.groundY(camera.position.x, camera.position.z);
-    for (let i = 0; i < n; i++) {
+    let far = false;
+    for (let i = n - 1; i >= 0; i--) {
       const l = suns[i], r = radii[i], L = last[i], size = l.shadow.mapSize.x, tx = (2 * r) / size;
       c3.copy(camera.position).addScaledVector(fwd, i === n - 1 ? r * 0.25 : r * 0.62);
       if (high > r) c3.y = camera.position.y - high; // map flights: keep the ground covered
       const moved = Math.hypot(c3.x - L.x, c3.z - L.z), turned = L.dir.dot(sunDir) < 0.9999995;
       // near map every frame, middle ones in turn, the far one when it has something new to show
-      const due = !(moved < 1e9) || (i === 0 ? true : i < n - 1 ? tick % (n - 2 || 1) === i - 1 || moved > r * 0.12 || (n === 3 && tick % 2 === 0) : moved > 30 || (turned && now - L.t > 1) || (dirty && now - L.t > 0.5));
+      const due = !(moved < 1e9) || (i === 0 ? true : i < n - 1
+        ? (!far && tick % 2 === i % 2) || moved > r * 0.12 || seenDir[i].dot(gaze) < 0.9945
+        : moved > 30 || (turned && now - L.t > 1) || (dirty && now - L.t > 0.5));
       if (!due) continue;
+      // the far map is a frame's worth of work: the middle ones wait for the next frame
+      if (i === n - 1) far = true;
+      const P = passes[i];
+      P.least = tx * 1.5; P.reach = r * 2.1; P.fall.copy(sunDir).negate();
+      if (i < n - 1) {
+        // seen until its next turn, so allow for some looking around
+        widen(i ? 0.16 : 0.03);
+        const V = (P.view ??= Array.from({ length: 5 }, () => new THREE.Plane()));
+        let k = 0;
+        for (let j = 0; j < 6; j++) if (j !== FAR_PLANE) V[k++].copy(wideF.planes[j]);
+        P.floor = 1e9;
+        for (let j = 0; j < 9; j++) P.floor = Math.min(P.floor, ctx.world.groundY(c3.x + ((j % 3) - 1) * r, c3.z + (Math.floor(j / 3) - 1) * r) - 1);
+        seenDir[i].copy(gaze);
+      }
       const a = Math.round(c3.dot(ex) / tx) * tx - c3.dot(ex), b = Math.round(c3.dot(ey) / tx) * tx - c3.dot(ey);
       L.x = c3.x; L.z = c3.z; L.dir.copy(sunDir); L.t = now;
       if (i === n - 1) dirty = false;
@@ -260,12 +315,15 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
     // 11-bit floats halve the traffic on shared memory; the sky dithers its own bands
     const hdr = !half ? { type: THREE.UnsignedByteType } : small && gl.getExtension("EXT_color_buffer_float") ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat as THREE.PixelFormat } : { type: THREE.HalfFloatType };
     main = new THREE.WebGLRenderTarget(W, H, { ...hdr, samples: q.msaa, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-    if (q.ao || q.level === "film") {
-      main.depthTexture = new THREE.DepthTexture(W, H, THREE.UnsignedIntType);
+    const readDepth = q.ao || q.level === "film";
+    // reversed depth is worth it only in floats, and three makes a float buffer only for a texture
+    if (reversed || readDepth) main.depthTexture = new THREE.DepthTexture(W, H, reversed ? THREE.FloatType : THREE.UnsignedIntType);
+    main.resolveDepthBuffer = readDepth;
+    if (readDepth) {
       const o = { type: THREE.HalfFloatType, format: THREE.RGFormat as THREE.PixelFormat, depthBuffer: false, generateMipmaps: false }, k = q.level === "film" ? 1 : 2;
       aoA = new THREE.WebGLRenderTarget(Math.ceil(W / k), Math.ceil(H / k), o); aoB = new THREE.WebGLRenderTarget(Math.ceil(W / k), Math.ceil(H / k), o);
     }
-    tDepth.value = main.depthTexture;
+    tDepth.value = readDepth ? main.depthTexture : null;
     if (q.bloom) for (let i = 0, w = W >> 1, h = H >> 1; i < 6 && h > 6; i++, w >>= 1, h >>= 1) chain.push(new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false }));
     aoMat.dispose(); final.dispose();
     aoMat = q.level === "film" ? mkAO(3, 8) : mkAO(2, 5); final = mkFinal(q.msaa === 0);
@@ -275,13 +333,15 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
   const soft = /swiftshader|llvmpipe|software/i.test(String(gl.getParameter(gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)));
   const TQ = gl.getExtension("EXT_disjoint_timer_query_webgl2") as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
   const queries: WebGLQuery[] = [], free: WebGLQuery[] = [];
-  let gpuMs = 0, timing: WebGLQuery | null = null, lateT = 0;
+  let gpuMs = 0, timing: WebGLQuery | null = null, lateT = 0, spoilt = 0;
   const steer = () => {
     if (soft || ctx.q.level === "film") { self.scale = 1; return; }
     if (TQ) {
       while (queries.length && gl.getQueryParameter(queries[0], gl.QUERY_RESULT_AVAILABLE)) {
         const q = queries.shift()!;
-        if (!gl.getParameter(TQ.GPU_DISJOINT_EXT)) { const ms = (gl.getQueryParameter(q, gl.QUERY_RESULT) as number) / 1e6; gpuMs += (ms - gpuMs) * 0.1; }
+        // a jump of the card's clock spoils every question still open; one long stall is no reason to blur
+        if (gl.getParameter(TQ.GPU_DISJOINT_EXT)) spoilt = queries.length + 1;
+        if (spoilt) spoilt--; else gpuMs += (Math.min((gl.getQueryParameter(q, gl.QUERY_RESULT) as number) / 1e6, 40) - gpuMs) * 0.1;
         free.push(q);
       }
     } else {
@@ -345,10 +405,11 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
     }
   };
 
-  const proto = THREE.Material.prototype.onBeforeCompile, tilesRoot = () => scene.getObjectByName("tiles");
+  const proto = THREE.Material.prototype.onBeforeCompile;
   const done = new WeakSet<THREE.Material>();
   const self: LightCore = {
     sunDir, night, snow, wind, time, exposure: 1, scale: 1, uniforms: U,
+    get gpuMs() { return gpuMs; },
     setup(m, opts = {}) {
       if (done.has(m)) return m;
       done.add(m);
@@ -389,8 +450,6 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
     retune() { setShadows(ctx.q); build(); envKey = ""; },
     update() {
       hour();
-      // façades a few streets away throw long shadows too
-      if (tick % 20 === 0) for (const t of tilesRoot()?.children ?? []) for (const c of t.children) if (!c.castShadow && !c.name.includes(":ns")) { c.castShadow = true; dirty = true; }
       const p = ctx.player, on = U.rideNight.value.y, s = Math.sin(p.heading), c = Math.cos(p.heading);
       U.rideBeamP.value.set(p.pos.x + s * 0.75, p.pos.y + 0.8 + Math.sin(p.wheelie) * 0.6, p.pos.z - c * 0.75, 26);
       const el = -0.13 + p.wheelie * 0.9, a = p.heading + p.steer * 0.8;
@@ -406,7 +465,12 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
       rt.viewport.set(0, 0, w, h); rt.scissor.set(0, 0, w, h); rt.scissorTest = k < 1;
       if (TQ && !soft && queries.length < 4) { timing = free.pop() ?? gl.createQuery(); if (timing) gl.beginQuery(TQ.TIME_ELAPSED_EXT, timing); }
       renderer.setRenderTarget(rt);
+      look.x = camera.position.x; look.y = camera.position.y; look.z = camera.position.z;
+      look.px = (h * 0.5 * camera.zoom) / Math.tan((camera.fov * Math.PI) / 360); look.least = LEAST[q.level];
+      const world = ctx.world as WorldCore;
+      world.sight(camera.position); look.horizon = world.horizon;
       renderer.render(scene, camera);
+      everyone();
       const tan = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom;
       uProj.value.set(camera.near, camera.far, tan * camera.aspect, tan);
       const F = final.uniforms;
@@ -419,7 +483,7 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
         blur.uniforms.tAO.value = aoB.texture; d.set(0, 1 / aoA.height); draw(blur, aoA);
         F.tAO.value = aoA.texture;
       }
-      if (rt.depthTexture && rideUI.getState().phase === "photo") {
+      if (tDepth.value && rideUI.getState().phase === "photo") {
         dofRT ??= new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false });
         dofRT.viewport.set(0, 0, w, h);
         dof.uniforms.tSrc.value = rt.texture; (dof.uniforms.uPx.value as THREE.Vector2).set(1 / w, 1 / h);

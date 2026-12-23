@@ -5,6 +5,9 @@ import { Face, IRON, type Sty } from "./face";
 import type { Kit } from "./wall";
 import type { Plan } from "./plan";
 
+/** the photographed slate is bluish; under a blue sky it needs warming to read as grey */
+export const SLATE: RGB = [226, 218, 208];
+
 /** ring in tile-local x, z (z = −north): outer rings run clockwise in x–z seen with z down, i.e. counter-clockwise on a map */
 export type Ring = Array<[x: number, z: number]>;
 

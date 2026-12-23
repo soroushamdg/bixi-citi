@@ -97,13 +97,24 @@ export interface MeshData {
 export type RGB = readonly [number, number, number];
 type V3 = readonly [number, number, number];
 
+interface Store { cap: number; icap: number; P: Float32Array; N: Int8Array; T: Float32Array; C: Uint8Array; M: Uint8Array; I: Uint32Array }
+/** buffers of finished writers, largest last: a worker builds many tiles, and growing and collecting these was a third of its time */
+const spare: Store[] = [];
+const store = (cap: number, icap: number): Store => ({ cap, icap, P: new Float32Array(cap * 3), N: new Int8Array(cap * 4), T: new Float32Array(cap * 2), C: new Uint8Array(cap * 4), M: new Uint8Array(cap * 4), I: new Uint32Array(icap) });
+
 export class MeshWriter {
-  private cap = 1024; private icap = 2048;
+  private cap: number; private icap: number;
   n = 0; ni = 0;
-  private P = new Float32Array(this.cap * 3); private N = new Int8Array(this.cap * 4); private T = new Float32Array(this.cap * 2);
-  private C = new Uint8Array(this.cap * 4); private M = new Uint8Array(this.cap * 4); private I = new Uint32Array(this.icap);
+  private P: Float32Array; private N: Int8Array; private T: Float32Array;
+  private C: Uint8Array; private M: Uint8Array; private I: Uint32Array;
   /* current state, set through style() */
   private layer = 0; private kind = 0; private rand = 0; private extra = 0; private r = 255; private g = 255; private b = 255; private ao = 255;
+
+  /** `big` = expect a lot: takes the largest spare buffers there are */
+  constructor(big = false) {
+    const s = (big ? spare.pop() : spare.shift()) ?? store(1024, 2048);
+    this.cap = s.cap; this.icap = s.icap; this.P = s.P; this.N = s.N; this.T = s.T; this.C = s.C; this.M = s.M; this.I = s.I;
+  }
 
   /** material state for everything that follows */
   style(layer: Mat, tint: RGB = [255, 255, 255], o: { kind?: MatKind; rand?: number; extra?: number; ao?: number } = {}): this {
@@ -174,11 +185,23 @@ export class MeshWriter {
     for (let k = 0; k < seg; k++) { const i = base + k * 2; this.tri(i, i + 2, i + 3).tri(i, i + 3, i + 1); }
     return this;
   }
+  /** copies out what was written; the writer is spent after this, its buffers go to the next one */
   finish(): MeshData {
-    return {
+    const d = {
       position: this.P.slice(0, this.n * 3), normal: this.N.slice(0, this.n * 4), uv: this.T.slice(0, this.n * 2),
       color: this.C.slice(0, this.n * 4), mat: this.M.slice(0, this.n * 4), index: this.I.slice(0, this.ni),
     };
+    this.release();
+    return d;
+  }
+  /** the raw buffers, valid until release() */
+  get raw(): MeshData { return { position: this.P, normal: this.N, uv: this.T, color: this.C, mat: this.M, index: this.I }; }
+  release() {
+    let k = 0;
+    while (k < spare.length && spare[k].cap < this.cap) k++;
+    spare.splice(k, 0, { cap: this.cap, icap: this.icap, P: this.P, N: this.N, T: this.T, C: this.C, M: this.M, I: this.I });
+    if (spare.length > 8) spare.shift();
+    this.n = this.ni = this.cap = this.icap = 0;
   }
   private grow() {
     this.cap *= 2;

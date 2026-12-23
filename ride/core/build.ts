@@ -5,7 +5,8 @@
 import type { RideTile } from "@/lib/ride/format";
 import { heightAt, type RideTerrain } from "@/lib/ride/terrain";
 import { RIDE_TILE } from "@/lib/ride/geo";
-import { MeshWriter, type MeshData } from "./mesh";
+import { MeshWriter } from "./mesh";
+import { pack, type TileMesh } from "./pack";
 
 /** SurfaceGrid: what is underfoot, 0.5 m cells, row 0 at the south edge */
 export const SURF_CELL = 0.5;
@@ -21,8 +22,8 @@ export const INST = 8;
 
 export interface TileBuilt {
   lod: 0 | 1;
-  /** one mesh per builder that wrote geometry, drawn with ctx.worldMaterial by the core */
-  mesh: Record<string, MeshData>;
+  /** everything the builders wrote, as one mesh the core draws with ctx.worldMaterial; null once it is on the card */
+  mesh: TileMesh | null;
   /** instance lists by prototype name; the module that owns the prototype draws them */
   inst: Record<string, Float32Array>;
   /** any other typed arrays a builder wants to hand to its main-thread module */
@@ -35,6 +36,8 @@ export interface TileBuilt {
   surf: Uint8Array | null;
   /** street lights: x, y, z, r, g, b, range, 0 — tile-local */
   lamp: Float32Array;
+  /** how long the builders took, ms */
+  ms: number;
 }
 
 export interface BuildCtx {
@@ -66,14 +69,14 @@ export const mulberry = (a: number) => () => {
 };
 
 export function runBuilders(tile: RideTile, terrain: RideTerrain, lod: 0 | 1, season: BuildCtx["season"], builders: Array<[string, Builder]>): TileBuilt {
-  const ox = tile.u * RIDE_TILE, oy = tile.w * RIDE_TILE;
+  const t0 = performance.now(), ox = tile.u * RIDE_TILE, oy = tile.w * RIDE_TILE;
   const meshes = new Map<string, MeshWriter>(), inst = new Map<string, number[]>();
   const seg: number[] = [], cir: number[] = [], lamp: number[] = [];
   const b: BuildCtx = {
     tile, lod, season, surf: null, extra: {},
     h: (x, y) => heightAt(terrain, ox + x, oy + y),
     rng: mulberry,
-    mesh(name) { let m = meshes.get(name); if (!m) meshes.set(name, (m = new MeshWriter())); return m; },
+    mesh(name) { let m = meshes.get(name); if (!m) meshes.set(name, (m = new MeshWriter(lod === 0))); return m; },
     inst(name, x, y, z, heading, scale = 1, variant = 0, seed = 0, extra = 0) {
       let l = inst.get(name); if (!l) inst.set(name, (l = []));
       l.push(x, y, z, heading, scale, variant, seed, extra);
@@ -89,17 +92,18 @@ export function runBuilders(tile: RideTile, terrain: RideTerrain, lod: 0 | 1, se
   for (const [name, f] of builders) {
     try { f(b); } catch (e) { console.error(`tile ${tile.u}_${tile.w} builder ${name}`, e); }
   }
+  const mesh = pack([...meshes], lod ? 100 : 25);
+  for (const m of meshes.values()) m.release();
   return {
-    lod,
-    mesh: Object.fromEntries([...meshes].filter(([, m]) => m.ni > 0).map(([k, m]) => [k, m.finish()])),
+    lod, mesh,
     inst: Object.fromEntries([...inst].map(([k, l]) => [k, new Float32Array(l)])),
-    extra: b.extra, seg: new Float32Array(seg), cir: new Float32Array(cir), surf: b.surf, lamp: new Float32Array(lamp),
+    extra: b.extra, seg: new Float32Array(seg), cir: new Float32Array(cir), surf: b.surf, lamp: new Float32Array(lamp), ms: performance.now() - t0,
   };
 }
 export const transfers = (t: TileBuilt): ArrayBuffer[] => {
   const s = new Set<ArrayBuffer>();
   const add = (a: ArrayBufferView | null | undefined) => { if (a && a.byteLength) s.add(a.buffer as ArrayBuffer); };
-  for (const m of Object.values(t.mesh)) for (const a of Object.values(m)) add(a as ArrayBufferView);
+  if (t.mesh) for (const a of Object.values(t.mesh)) if (ArrayBuffer.isView(a)) add(a);
   Object.values(t.inst).forEach(add); Object.values(t.extra).forEach(add);
   [t.seg, t.cir, t.surf, t.lamp].forEach(add);
   return [...s];

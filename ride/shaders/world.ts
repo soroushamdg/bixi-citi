@@ -31,8 +31,12 @@ export const WORLD_VERT = /* glsl */ `
   vec4 f = FAC[ex & 15];
   wF = vec4(f.x, 2.6 + 0.2 * float(ex >> 4), f.y, f.z);
   wG = vec4(f.w, float(ex & 15), 0.0, 0.0);
-  // paint and lettering sit millimetres above their ground: a constant nudge in depth beats rounding at any distance
+  // paint and lettering sit millimetres above their ground: a nudge in depth beats rounding at any distance
+  #ifdef USE_REVERSED_DEPTH_BUFFER
+  if (mat.y > 5.5) gl_Position.z *= 1.0003;
+  #else
   if (mat.y > 5.5) gl_Position.z -= 5e-6 * gl_Position.w;
+  #endif
 }`;
 
 export const WORLD_PARS = /* glsl */ `
@@ -134,16 +138,16 @@ export const WORLD_FRAG = /* glsl */ `
     vec2 p = uv * vec2(wL.x, -wL.x) + off, gx = dx * vec2(wL.x, -wL.x), gy = dy * vec2(wL.x, -wL.x);
     vec3 tex = layerAt(p, gx, gy);
     vec4 nz = vec4(textureGrad(rideNoise, vRideW.xz * 0.021, dx * 0.021, dy * 0.021)); // slow variation over the ground
-    vec3 nm = vec3(0.5, 0.5, 0.85);
-    bool near = px < 0.035;
-    if (near) nm = textureGrad(uNrm, vec3(p, wMat.x), gx, gy).rgb;
+    // far away this reads one flat texel per layer: cheap, and no line on the ground where detail would start
+    vec3 nm = textureGrad(uNrm, vec3(p, wMat.x), gx, gy).rgb;
     if (wL2.z > 0.5 && flatG && rideLow < 0.5) {
       // a second copy, turned a quarter and shifted, takes over in soft islands: no grid of repeats
       vec2 q = vRideW.zx * wL.x * 0.83 + 0.37;
       float b = smoothstep(0.42, 0.58, texture2D(rideNoise, vRideW.xz * 0.047 + 0.2).r + (tex.g - 0.12) * 0.4);
       if (b > 0.01) {
         tex = mix(tex, layerAt(q, gx * 0.83, gy * 0.83), b);
-        if (near) { vec3 n2 = textureGrad(uNrm, vec3(q, wMat.x), gx * 0.83, gy * 0.83).rgb; nm = mix(nm, vec3(n2.y, 1.0 - n2.x, n2.z), b); }
+        float nb = b * smoothstep(0.1, 0.05, px);
+        if (nb > 0.0) { vec3 n2 = textureGrad(uNrm, vec3(q, wMat.x), gx * 0.83, gy * 0.83).rgb; nm = mix(nm, vec3(n2.y, 1.0 - n2.x, n2.z), nb); }
       }
     }
     alb = tex * tint;
@@ -385,4 +389,6 @@ export const WORLD_FRAG = /* glsl */ `
 }`;
 /** glass mirrors more than plaster: two panes, or a metal coating */
 export const WORLD_F0 = /* glsl */ `
+// a rough surface hides its own mirror-like grains at a flat angle; without this a dry road turns white towards a low sun
+material.specularF90 = mix(1.0, 0.25, smoothstep(0.3, 0.75, material.roughness));
 material.specularColor = vec3(wF0); material.specularColorBlended = mix(vec3(wF0), diffuseColor.rgb, metalnessFactor);`;
