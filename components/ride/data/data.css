@@ -1,0 +1,33 @@
+/* The data sheet (components/ride/data/Panel.tsx). Colours come from .rd; blue for e-bikes is the blue of the bikes outside. */
+.bxd{--ebike:#5aa2ff;display:grid;gap:34px}
+.bxd section{display:grid;gap:10px;justify-items:start}
+.bxd h3{font-size:18px;line-height:1.25;letter-spacing:-.01em}
+.bxd h4{margin:0;font:500 14px/1.4 var(--display);color:var(--ink)}
+.bxd p{text-wrap:pretty}
+.bxd p + h4{margin-top:14px}
+.bxd-lead{font-size:16px;line-height:1.5;color:var(--ink-2)}
+.bxd-lead b{color:var(--ink);font:500 20px/1 var(--display)}
+.bxd-lead .bxd-e{color:var(--ebike)}
+.bxd .rd-quiet:disabled,.bxd-trips button:disabled{opacity:.6}
+.bxd :is(.bxd-near,.bxd-trips){width:calc(100% + 24px);margin:0 -12px}
+.bxd :is(.bxd-near,.bxd-trips) button{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:baseline;padding:10px 12px;border-radius:10px;text-align:left;color:var(--ink);font:inherit}
+.bxd :is(.bxd-near,.bxd-trips) button:hover,.bxd-near button[aria-pressed=true]{background:var(--lift)}
+.bxd :is(.bxd-near,.bxd-trips) .rd-small{grid-column:1/-1}
+.bxd-name{font-weight:500;text-wrap:balance}
+.bxd-bar{grid-column:1/-1;display:flex;gap:2px;height:7px;margin:3px 0 1px}
+.bxd-bar i{flex:0 1 0;border-radius:2px;min-width:0}
+.bxd i[data-k=c]{background:var(--ink)}
+.bxd i[data-k=e]{background:var(--ebike)}
+.bxd i[data-k=f]{background:rgba(233,235,241,.2)}
+.bxd-key{display:flex;align-items:center;gap:6px}
+.bxd-key i{width:10px;height:7px;border-radius:2px}
+.bxd-key i:not(:first-child){margin-left:10px}
+.bxd-head{width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
+.bxd-fig{width:100%;margin:0;display:grid;gap:8px}
+.bxd-fig figcaption{font-size:14px;color:var(--ink-2)}
+.bxd-fig figcaption b{font-weight:600;color:var(--ink)}
+.bxd-fig figcaption b[data-k=out]{color:var(--out-glow)}
+.bxd-fig figcaption b[data-k=in]{color:var(--in-glow)}
+.bxd-fig svg{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y}
+.bxd-fig text{fill:var(--ink-3);font:10.5px var(--body);font-variant-numeric:tabular-nums}
+.bxd footer{display:grid;gap:14px;justify-items:start;padding-top:20px;border-top:1px solid var(--line)}

@@ -1,0 +1,5 @@
+[
+  { "what": "Leaf shapes and veins", "title": "Leaf Set 001, 002, 004, 009, 010, 012, 013, 014, 022, 023, 024, 027, 029", "author": "ambientCG (Lennart Demes)", "source": "ambientCG", "url": "https://ambientcg.com/list?q=LeafSet", "licence": "CC0 1.0", "used": "Cut into single leaves and composed into the sprays, drifts and fallen leaves in public/ride/trees/leaves.webp" },
+  { "what": "Bark", "title": "Bark Willow 02, Japanese Zelkova Bark, Bark Brown 02, Sakura Bark, Pine Bark", "author": "Poly Haven", "source": "Poly Haven", "url": "https://polyhaven.com/textures/bark", "licence": "CC0 1.0", "used": "Flattened to neutral tone in public/ride/trees/bark.webp and barkh.webp; birch is painted over Sakura Bark" },
+  { "what": "Street and park trees", "title": "Arbres publics sur le territoire de la Ville", "author": "Ville de Montréal", "source": "Données ouvertes", "url": "https://donnees.montreal.ca/dataset/arbres", "licence": "CC BY 4.0", "used": "Position, species group and trunk diameter of every recorded tree. Trees in private back yards and in the wood of Mount Royal are invented" }
+]

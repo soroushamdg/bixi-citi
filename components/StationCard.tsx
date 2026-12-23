@@ -1,8 +1,11 @@
 "use client";
+import Link from "next/link";
 import { ui, useData, useUI } from "@/lib/store";
 import { StationSpark } from "./charts/StationSpark";
 import { Chip } from "./Kpis";
+import { RIDE_REGION } from "@/lib/ride/geo";
 
+const inRide = (lat: number, lon: number) => lat > RIDE_REGION.s && lat < RIDE_REGION.n && lon > RIDE_REGION.w && lon < RIDE_REGION.e;
 const signed = (v: number) => (v < 0 ? "−" : "+") + Math.abs(v).toFixed(1);
 
 export function Meter({ bikes, ebikes, cap }: { bikes: number; ebikes: number; cap: number }) {
@@ -50,6 +53,9 @@ export function StationCard() {
             <div><b>{docks[li]}</b><span>Open docks</span></div>
           </div>
         </>
+      )}
+      {hasLive && inRide(info!.lat[li], info!.lon[li]) && (
+        <Link className="ride-here" href={`/ride?station=${encodeURIComponent(info!.ids[li])}`} prefetch={false}>Ride from here in 3D</Link>
       )}
       {hist && hi >= 0 && (
         <>

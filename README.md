@@ -8,6 +8,8 @@ Storytelling with BIXI data: an unofficial, interactive 3D portrait of [BIXI Mon
 - **Stations**: which stations gain or lose bikes on an average day. Bikes roll downhill toward the river, and trucks carry them back up.
 - **Years**: every season of open data since 2014 (13 yearly files, 91 M rides). Each year has its rides-per-day calendar, peak and quietest days, busiest hour and routes, and growth on the previous year over the same months. Play fast-forwards through the season: stations rise with that day's departures, a sample of its rides flashes across the city, the 17:30 sun follows the calendar, and playback rolls on into the next year.
 
+**Ride the city** (`/ride`): get on a BIXI and ride real streets in 3D, from Old Montréal to Little Italy and from Mount Royal to the Olympic Stadium. Real buildings, shops, trees and stations from open data; live bike counts at the docks; real trips of the story day riding past you, and any of them can be ridden against the clock. Times of day, three seasons, a city map, photo mode and about a hundred small finds. See [The ride](#the-ride).
+
 **Full screen** (the ⤢ button on the map, or F): the city takes the whole screen. The dashboard floats over it while the mouse moves and steps aside after a few still seconds, leaving a slim readout with the mode, the clock and the key numbers. Esc or F leaves. The ⟳ button above it flies back to the overview.
 
 Every number on the page carries a chip: **LIVE** (GBFS), **REAL** (counted from individual trips), or **DERIVED** (averages, or slopes computed from terrain).
@@ -18,7 +20,7 @@ Design & build: **Sora Bon (Soroush Bonab)** · [linktr.ee/soroucsh](https://lin
 
 **Showreel**: [video/bixi-citi-showreel.mp4](video/bixi-citi-showreel.mp4), 30 s at 1080p60. On the site, the share button (top right) plays it. It is made from the app itself (see [video/](video/README.md)).
 
-Made for laptops and desktops. Phones get a short note asking to open it on a bigger screen, and load nothing else.
+Made for laptops and desktops. On phones the dashboard and the 3D ride each show a short note asking to open it on a bigger screen, and load nothing else.
 
 > Unofficial and not affiliated with BIXI Montréal. Trip data: [BIXI open data](https://bixi.com/en/open-data/). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Elevation: [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).
 
@@ -67,6 +69,24 @@ If the Overpass cache is still incomplete when the build runs, `scripts/city/pbf
 - All ~80,000 story-day rides are instanced ribbons animated in the vertex shader from one clock uniform. Per frame, the CPU only toggles hourly buckets.
 - The sun is computed with SunCalc's formulas for the story date (or now, in Live) and drives sky colour, shadows, night windows, bike-lane glow and bloom.
 - Quality starts from a GPU and device guess. A governor then steps down ambient occlusion, pixel ratio, tile budget and shadows if frames stay slow. Modern laptops are the target.
+
+## The ride
+
+`/ride` is its own code-split game; the dashboard loads none of its 3D code. What is recorded and what is inferred is listed in [docs/ride/DATA.md](docs/ride/DATA.md), and the contracts between its parts in [docs/ride/PLAN.md](docs/ride/PLAN.md).
+
+- `scripts/ride/` turns Ville de Montréal open data (kerb-accurate streets, trees, lamps, signals, shops, the property roll) and OpenStreetMap into 200 m tiles in `public/ride/tiles`, plus terrain and a street graph.
+- `ride/core/` streams the tiles and runs the loop. `ride/build/` holds pure functions that turn a tile into geometry inside Web Workers. `ride/modules/` holds the parts of the game: light, bike, camera, traffic, people, stations, trips, map, photo, sound.
+- `components/ride/` is the interface, joined to the game by one zustand store (`lib/ride/store.ts`).
+- Cars, passers-by and their words are invented. Trips, station counts, shop names, trees and years of construction are data. BIXI publishes only where and when a trip started and ended, so the streets a trip takes are our guess, and the game says so.
+- All sounds are synthesised. Credits for textures and models are in the pause menu and `docs/ride/credits/`.
+
+```bash
+npm run ride:fetch       # city open data → .cache/mtl (about 15 min)
+npm run ride:build       # tiles, terrain, street graph → public/ride (about 3 min)
+npm run ride:shot        # a picture of the game without a GPU or a dev server
+```
+
+`/ride?perf=1` rides for a minute by itself and prints what each frame cost. Links: `?at=lat,lon,heading`, `?station=ID`, `?trip=ID`.
 
 ## Develop
 

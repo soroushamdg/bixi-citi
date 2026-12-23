@@ -1,0 +1,281 @@
+[
+ {
+  "what": "Texture: brickRed",
+  "title": "Red Brick",
+  "author": "Rob Tuytel",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/red_brick",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/brickRed_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: brickBrown",
+  "title": "Factory Brick",
+  "author": "Rob Tuytel",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/factory_brick",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/brickBrown_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: brickBuff",
+  "title": "Yellow Brick",
+  "author": "Rob Tuytel",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/yellow_brick",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/brickBuff_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: brickPainted",
+  "title": "Brick Wall 13",
+  "author": "Rob Tuytel",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/brick_wall_13",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/brickPainted_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: greystone",
+  "title": "Sandstone Blocks 05",
+  "author": "Rob Tuytel",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/sandstone_blocks_05",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/greystone_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: limestone",
+  "title": "Sandstone Blocks 08",
+  "author": "Rob Tuytel",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/sandstone_blocks_08",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/limestone_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: concrete",
+  "title": "Brushed Concrete 2",
+  "author": "Dario Barresi, Dimitrios Savva",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/brushed_concrete_2",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/concrete_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: stucco",
+  "title": "White Plaster 02",
+  "author": "Rob Tuytel",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/white_plaster_02",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/stucco_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: asphalt",
+  "title": "Asphalt 04",
+  "author": "Jenelle van Heerden, Sergej Majboroda",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/asphalt_04",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/asphalt_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: asphaltWorn",
+  "title": "Asphalt 02",
+  "author": "Rob Tuytel",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/asphalt_02",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/asphaltWorn_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: sidewalk",
+  "title": "Brushed Concrete 03",
+  "author": "Amal Kumar",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/brushed_concrete_03",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/sidewalk_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: paver",
+  "title": "Brick Pavement 02",
+  "author": "Charlotte Baglioni",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/brick_pavement_02",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/paver_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: cobble",
+  "title": "Cobblestone Floor 08",
+  "author": "Rob Tuytel",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/cobblestone_floor_08",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/cobble_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: gravel",
+  "title": "Gravel Floor",
+  "author": "Jenelle van Heerden, Matterfield",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/gravel_floor",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/gravel_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: grass",
+  "title": "Leafy Grass",
+  "author": "Charlotte Baglioni",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/leafy_grass",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/grass_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: soil",
+  "title": "Dirt",
+  "author": "Charlotte Baglioni",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/dirt",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/soil_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: roofTar",
+  "title": "Tarred Gravel",
+  "author": "Dimitrios Savva",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/tarred_gravel",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/roofTar_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: slate",
+  "title": "Roof Slates 03",
+  "author": "Rob Tuytel",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/roof_slates_03",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/slate_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: metalSheet",
+  "title": "Box Profile Metal Sheet",
+  "author": "Amal Kumar",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/box_profile_metal_sheet",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/metalSheet_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: metalPaint",
+  "title": "Green Metal Rust",
+  "author": "Rob Tuytel",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/green_metal_rust",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/metalPaint_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: wood",
+  "title": "Weathered Planks",
+  "author": "Dario Barresi, Dimitrios Savva",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/weathered_planks",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/wood_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: woodPaint",
+  "title": "White Planks Clean",
+  "author": "Rob Tuytel",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/white_planks_clean",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/woodPaint_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: copper",
+  "title": "Metal Plate 02",
+  "author": "Rob Tuytel",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/metal_plate_02",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/copper_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: granite",
+  "title": "Granular Concrete",
+  "author": "Dario Barresi, Michael Jenkins",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/granular_concrete",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/granite_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: leaves",
+  "title": "Leaves Forest Ground",
+  "author": "Dario Barresi, Dimitrios Savva",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/leaves_forest_ground",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/leaves_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: forest",
+  "title": "Forest Leaves 04",
+  "author": "Rob Tuytel",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/forest_leaves_04",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/forest_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: sand",
+  "title": "Playground Sand",
+  "author": "eye-candy.xyz",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/playground_sand",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/sand_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: rubber",
+  "title": "Rubber Tiles",
+  "author": "Amal Kumar",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/rubber_tiles",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/rubber_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: tiles",
+  "title": "Long White Tiles",
+  "author": "Jenelle van Heerden, Sergej Majboroda",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/long_white_tiles",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/tiles_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: panel",
+  "title": "Plastered Wall 04",
+  "author": "Rob Tuytel",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/plastered_wall_04",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/panel_*.avif, evened out and re-graded"
+ },
+ {
+  "what": "Texture: rock",
+  "title": "Rock Face",
+  "author": "Greg Zaal, Dario Barresi",
+  "source": "Poly Haven",
+  "url": "https://polyhaven.com/a/rock_face",
+  "licence": "CC0 1.0",
+  "used": "public/ride/tex/*/rock_*.avif, evened out and re-graded"
+ }
+]

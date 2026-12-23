@@ -1,0 +1,4 @@
+[
+  { "what": "Stations and live counts", "title": "BIXI Montréal GBFS feed", "author": "BIXI Montréal", "source": "GBFS, public real-time feed", "url": "https://gbfs.velobixi.com/gbfs/gbfs.json", "licence": "Published by BIXI as open data", "used": "Place, name, number and size of every station; bikes, e-bikes and free docks right now. Stations are moved a few metres to where the kerb leaves room; which dock holds which bike is ours" },
+  { "what": "Real rides", "title": "BIXI trip history, January to October 2026", "author": "BIXI Montréal", "source": "BIXI open data", "url": "https://bixi.com/en/open-data/", "licence": "Published by BIXI as open data", "used": "Every ride of 26 August 2026 with its stations, start and duration, and hourly averages per station. The streets each rider took are not in the data and are our guess" }
+]

@@ -121,29 +121,44 @@ async function pollOnce() {
   }
 }
 
-export async function startLive() {
-  try {
-    const info = (await fetch("/api/gbfs/stations").then((r) => {
-      if (!r.ok) throw new Error(`stations HTTP ${r.status}`);
-      return r.json();
-    })) as StationInfo;
-    data.setState({ info, idIndex: new Map(info.ids.map((id, i) => [id, i])) });
-    matchStations();
-  } catch (err) {
-    data.setState({ liveError: (err as Error).message });
-    return;
-  }
+/** Polls the live feed until the returned stop is called: the dashboard comes and goes with the ride at /ride. */
+export function startLive(): () => void {
+  let off = false;
   const loop = async () => {
     if (document.visibilityState === "visible") await pollOnce();
-    pollTimer = setTimeout(loop, POLL_MS);
+    if (!off) pollTimer = setTimeout(loop, POLL_MS);
   };
-  await loop();
-  document.addEventListener("visibilitychange", () => {
+  const onVisible = () => {
     if (document.visibilityState === "visible" && pollTimer) {
       clearTimeout(pollTimer);
+      pollTimer = null;
       loop();
     }
-  });
+  };
+  (async () => {
+    try {
+      const info = (await fetch("/api/gbfs/stations").then((r) => {
+        if (!r.ok) throw new Error(`stations HTTP ${r.status}`);
+        return r.json();
+      })) as StationInfo;
+      if (off) return;
+      data.setState({ info, idIndex: new Map(info.ids.map((id, i) => [id, i])) });
+      matchStations();
+    } catch (err) {
+      if (!off) data.setState({ liveError: (err as Error).message });
+      return;
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    await loop();
+  })();
+  return () => {
+    off = true;
+    document.removeEventListener("visibilitychange", onVisible);
+    if (pollTimer) clearTimeout(pollTimer);
+    pollTimer = null;
+    replayTimers.forEach(clearTimeout);
+    replayTimers = [];
+  };
 }
 
 /** Montréal wall clock, refreshed by the UI tick. */
