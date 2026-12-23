@@ -33,7 +33,7 @@ export interface LightCore extends Lighting {
   update(): void;
   render(): void;
   dispose(): void;
-  /** share of the drawing buffer's edge the scene is rendered at (0.6…1), steered by frame time */
+  /** share of the drawing buffer's edge the scene is rendered at (0.5…1), steered by frame time */
   scale: number;
   /** what the card needed for a frame, milliseconds; 0 when it cannot say */
   readonly gpuMs: number;
@@ -380,13 +380,14 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
   const queries: WebGLQuery[] = [], free: WebGLQuery[] = [];
   let gpuMs = 0, timing: WebGLQuery | null = null, lateT = 0, spoilt = 0;
   const steer = () => {
-    if (soft || ctx.q.level === "film") { self.scale = 1; return; }
+    if (ctx.q.level === "film") { self.scale = 1; return; }
+    if (soft) return;
     if (TQ) {
       while (queries.length && gl.getQueryParameter(queries[0], gl.QUERY_RESULT_AVAILABLE)) {
         const q = queries.shift()!;
         // a jump of the card's clock spoils every question still open; one long stall is no reason to blur
         if (gl.getParameter(TQ.GPU_DISJOINT_EXT)) spoilt = queries.length + 1;
-        if (spoilt) spoilt--; else gpuMs += (Math.min((gl.getQueryParameter(q, gl.QUERY_RESULT) as number) / 1e6, 40) - gpuMs) * 0.1;
+        if (spoilt) spoilt--; else gpuMs += (Math.min((gl.getQueryParameter(q, gl.QUERY_RESULT) as number) / 1e6, 100) - gpuMs) * 0.1;
         free.push(q);
       }
     } else {
@@ -395,7 +396,8 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
       gpuMs = lateT > 0.7 ? 16 : lateT < 0.05 ? 10.4 : 12.5;
     }
     // hold between the two lines, so it settles instead of breathing
-    if (gpuMs > 13.5) self.scale = Math.max(0.6, self.scale - 0.0035); else if (gpuMs > 0 && gpuMs < 10.5) self.scale = Math.min(1, self.scale + 0.0012);
+    // far over the line it takes bigger steps
+    if (gpuMs > 13.5) self.scale = Math.max(0.5, self.scale - 0.0035 * Math.min(6, (gpuMs / 13.5) ** 3)); else if (gpuMs > 0 && gpuMs < 10.5) self.scale = Math.min(1, self.scale + 0.0012);
   };
 
   /* ---------- hour ---------- */
@@ -455,7 +457,7 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
   const proto = THREE.Material.prototype.onBeforeCompile;
   const done = new WeakSet<THREE.Material>();
   const self: LightCore = {
-    sunDir, night, snow, wind, time, exposure: 1, scale: 1, uniforms: U,
+    sunDir, night, snow, wind, time, exposure: 1, scale: soft ? 1 : 0.8, uniforms: U,
     get gpuMs() { return gpuMs; },
     setup(m, opts = {}) {
       if (done.has(m)) return m;

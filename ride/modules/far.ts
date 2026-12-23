@@ -47,7 +47,9 @@ export const createFar: ModuleFactory = (ctx) => {
   };
   /** the sky's own table and sun, for what water mirrors */
   const skyU = () => ((scene.getObjectByName("sky") as THREE.Mesh | undefined)?.material as THREE.ShaderMaterial | undefined)?.uniforms ?? {};
-  const pars = `${DITHER}${HIGH_PARS}`;
+  /** the streets' shadow maps end before this begins: without them the card reads four textures less, and it has only sixteen */
+  const ALONE = "float farAlone(highp vec3 w, vec3 n) { return 1.0; }";
+  const pars = `${DITHER}${HIGH_PARS}${ALONE}`;
   const SHADE = "if (rideNL > 0.0) rideShade = rideSunShadow(";
   const more = (f: (s: Shader) => void) => (s: Shader) => { Object.assign(s.uniforms, U, skyU()); f(s); };
 
@@ -81,7 +83,7 @@ export const createFar: ModuleFactory = (ctx) => {
         float dt = farDither(), ring = smoothstep(farRing.x - ${BAND}.0, farRing.x, distance(vRideW, cameraPosition) + 1e-3);
         if (vFar.x <= dt || ${fine ? "ring > dt" : "ring <= dt"}) discard;
       }`);
-      s.fragmentShader = swap(s.fragmentShader, SHADE, `if (rideNL > 0.0) rideShade = farSun(vRideW + rideN * 5.0, vRideW.y - vFar.y) * rideSunShadow(`);
+      s.fragmentShader = swap(s.fragmentShader, SHADE, `if (rideNL > 0.0) rideShade = farSun(vRideW + rideN * 5.0, vRideW.y - vFar.y) * farAlone(`);
   }), { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
   let fineMat: THREE.Material | null = null, coarse: THREE.BatchedMesh | null = null;
   const spots: Array<{ id: number; x: number; y: number; on: boolean }> = [];
@@ -109,7 +111,7 @@ export const createFar: ModuleFactory = (ctx) => {
       let q = swap(s.fragmentShader, LIT, `${LIT}\n${pars}\n${SKY_PARS}\n${HAZE_PARS}\n${WATER_PARS}\n${LAND_PARS}`);
       q = swap(q, AIR, `${AIR} gl_FragColor.rgb = farHaze(gl_FragColor.rgb, vRideW);`);
       q = swap(q, "#include <normal_fragment_maps>", LAND_FRAG);
-      q = swap(q, SHADE, "if (rideNL > 0.0) rideShade = farOpen * rideSunShadow(");
+      q = swap(q, SHADE, "if (rideNL > 0.0) rideShade = farOpen * farAlone(");
       s.fragmentShader = swap(q, "#include <opaque_fragment>", "if (farWet > 0.01) outgoingLight = mix(outgoingLight, farWater(vRideW, step(8.0, vRideW.y), farOpen), farWet);\n#include <opaque_fragment>");
     }));
   };

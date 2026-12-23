@@ -127,15 +127,16 @@ vec3 past(highp vec2 uv) {
 void main() {
   highp vec2 p = vUv * uSize.xy + uJit; ivec2 b = ivec2(floor(p)), top = ivec2(uSize.xy) - 1, near = ivec2(0);
   vec2 grow = uSize.zw / uSize.xy;
-  vec3 sum = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0); float ws = 0.0; highp float z = 1e9;
+  vec3 sum = vec3(0.0), m1 = vec3(0.0), m2 = vec3(0.0); float ws = 0.0, wm = 0.0; highp float z = 1e9;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     ivec2 o = ivec2(x, y), q = clamp(b + o, ivec2(0), top);
-    vec3 c = to(texelFetch(tSrc, q, 0).rgb); vec2 d = (vec2(b + o) + 0.5 - p) * grow; float w = exp(-2.29 * dot(d, d)) + 1e-5;
-    sum += c * w; ws += w; m1 += c; m2 += c * c;
+    vec3 c = to(texelFetch(tSrc, q, 0).rgb); vec2 e = vec2(b + o) + 0.5 - p, d = e * grow; float w = exp(-2.29 * dot(d, d)) + 1e-5, m = exp(-0.8 * dot(e, e));
+    // the range of colours glides from pixel to pixel: in steps it would show as blocks
+    sum += c * w; ws += w; m1 += c * m; m2 += c * c * m; wm += m;
     // the nearest thing around decides the movement, so that outlines travel with it
     if (abs(x) == abs(y)) { highp float t = metres(texelFetch(tDepth, q, 0).r); if (t < z) { z = t; near = o; } }
   }
-  vec3 c = sum / ws, mean = m1 / 9.0, dev = sqrt(max(m2 / 9.0 - mean * mean, vec3(0.0)));
+  vec3 c = sum / ws, mean = m1 / wm, dev = sqrt(max(m2 / wm - mean * mean, vec3(0.0)));
   if (uAO > 0.0) {
     // sunlit surfaces keep more of their light: contact shade is about the sky
     float l = c.x / max(1.0 - c.x, 0.05), k = mix(1.0, textureLod(tAO, vUv, 0.0).r, uAO * (1.0 - 0.55 * smoothstep(0.25, 1.3, l)));
@@ -149,10 +150,14 @@ void main() {
   float run = clamp(length(go * uSize.zw) * 0.25, 0.0, 1.0);
   float keep = 1.0 - mix(0.07, 0.12, run) * clamp(ws * 0.8, 0.08, 1.0);
   if (h.w <= 0.0 || uv != clamp(uv, vec2(0.0), vec2(1.0)) || uFresh > 0.5) keep = 0.0;
-  if (keep > 0.0) {
+  // a small drawing has too few samples for a pixel without a past: take the smooth average there
+  float rough = clamp((grow.x - 1.0) * 2.0, 0.0, 1.0);
+  if (keep <= 0.0) c = mix(c, mean, rough);
+  else {
     vec3 old = to(past(uv)), r = dev * mix(1.35, 1.0, run) + 0.002, off = old - mean, u = abs(off / r);
-    old = mean + off / max(1.0, max(u.x, max(u.y, u.z)));
-    c = mix(c, old, keep);
+    float over = max(u.x, max(u.y, u.z));
+    old = mean + off / max(1.0, over);
+    c = mix(mix(c, mean, rough * clamp(over - 1.0, 0.0, 1.0)), old, keep);
   }
   c = from(c);
   gl_FragColor = vec4(c.r >= 0.0 && c.r < 1e5 ? c : vec3(0.0), 1.0);
