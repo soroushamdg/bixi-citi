@@ -42,11 +42,8 @@ export async function createRide(canvas: HTMLCanvasElement, opts: GameOptions = 
   const say = (progress: number, loadText?: string) => rideUI.setState(loadText ? { progress, loadText } : { progress });
   say(0.02, "Opening the city");
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false, reversedDepthBuffer: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false, /* millimetres still count at 500 m although the near plane is 8 cm away */ reversedDepthBuffer: true });
   const gl = renderer.getContext(), ext = gl.getExtension("WEBGL_debug_renderer_info");
-  // near = 1, far = 0 in floats: millimetres still count at 500 m although the near plane is 8 cm away. three leaves
-  // polygon offsets as they were, which would push the wrong way
-  if (renderer.capabilities.reversedDepthBuffer) { const offset = gl.polygonOffset; gl.polygonOffset = (f, u) => offset.call(gl, -f, -u); }
   const gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
   const st = () => rideUI.getState();
   const q = qualityFor(st().settings.picture, gpu);
@@ -205,6 +202,9 @@ export async function createRide(canvas: HTMLCanvasElement, opts: GameOptions = 
     /** move somewhere else and wait until it is built */
     async go(lat: number, lon: number, heading = 0) {
       const [x, y] = project(lat, lon);
+      // first the rider, or the running loop would keep streaming around the old place
+      player.teleport(x, -y, (heading * Math.PI) / 180);
+      world.focus.copy(player.pos);
       const keep = setInterval(() => world.update(clock.frame), 30);
       await world.ready(x, -y);
       clearInterval(keep);

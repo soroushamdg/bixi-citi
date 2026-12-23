@@ -6,6 +6,7 @@ import { RIDE_BOUNDS } from "@/lib/ride/geo";
 import { persistRide, rideUI } from "@/lib/ride/store";
 import type { GameOptions, RideHandle, StartAt } from "@/ride/core/game";
 import { resetRuntime, runtime } from "./runtime";
+import type { MapModule } from "@/ride/modules/map";
 import type { TripsApi } from "./contracts";
 
 type Create = (canvas: HTMLCanvasElement, opts?: GameOptions) => Promise<RideHandle>;
@@ -95,6 +96,8 @@ export function bootRide(box: HTMLElement): () => void {
       rideUI.setState({ phase: "loading", progress: 1 });
       if (place.at && place.snap) { const p = onStreet(ride, place.at.lat, place.at.lon); await ride.go(p.lat, p.lon, p.heading); }
       if (off) return;
+      // behind the first screen the camera waits over the city; Start brings it down to the saddle
+      if (!q.get("trip") && !q.get("perf")) ride.ctx.get<Partial<MapModule>>("map")?.intro?.();
       runtime.setState({ ride });
       if (place.note) rideUI.setState({ toast: { text: place.note, at: performance.now() + 1500 } });
       const trip = q.get("trip");

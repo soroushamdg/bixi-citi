@@ -6,6 +6,7 @@ import { MTLN } from "@/lib/chapters";
 import { BixiLogo } from "./BixiLogo";
 import { ThemeToggle } from "./ThemeToggle";
 import { TourButton } from "./Tour";
+import { RideLink } from "./ride/RideLink";
 import { ShareButton } from "./Share";
 
 const fmt = new Intl.NumberFormat("en-CA");
@@ -67,6 +68,7 @@ export function Header({ stationsHint, tripsHint, dateHint }: { stationsHint: nu
         </div>
       </div>
       <div className="head-right">
+        <RideLink small />
         <LivePill />
         <button
           className="switch"

@@ -14,7 +14,7 @@ export const PLACES: RidePlace[] = [
   { key: "jean-talon", name: "Marché Jean-Talon", hood: "Petite Italie", lat: 45.535497, lon: -73.616428, heading: 303, blurb: "One of the city's great public markets, open since 1933." },
   { key: "la-fontaine", name: "Parc La Fontaine", hood: "Le Plateau", lat: 45.525708, lon: -73.574362, heading: 67, blurb: "The Rachel track follows the park's north edge; two linked ponds lie below." },
   { key: "olmsted", name: "Chemin Olmsted", hood: "Mont-Royal", lat: 45.51476, lon: -73.586067, heading: 291, blurb: "Frederick Law Olmsted laid out the park, opened in 1876; this easy grade winds all the way up the mountain." },
-  { key: "belvedere", name: "Belvédère Kondiaronk", hood: "Mont-Royal", lat: 45.504235, lon: -73.587331, heading: 58, blurb: "The mountain's great lookout, beside the 1932 chalet, with downtown at your feet." },
+  { key: "belvedere", name: "Belvédère Kondiaronk", hood: "Mont-Royal", lat: 45.5036, lon: -73.5869, heading: 125, blurb: "The mountain's great lookout, beside the 1932 chalet, with downtown at your feet." },
   { key: "place-darmes", name: "Place d'Armes", hood: "Vieux-Montréal", lat: 45.504919, lon: -73.55665, heading: 31, blurb: "Notre-Dame Basilica, opened in 1829, faces the square and the city's early bank buildings." },
   { key: "saint-paul", name: "Rue Saint-Paul", hood: "Vieux-Montréal", lat: 45.509624, lon: -73.551527, heading: 198, blurb: "One of the oldest streets in the city, laid out in the 1670s; the silver dome is the Bonsecours Market." },
   { key: "maisonneuve", name: "Boulevard De Maisonneuve", hood: "Centre-ville", lat: 45.500917, lon: -73.574559, heading: 36, blurb: "Downtown's two-way bike track, named for the cycling activist Claire Morissette." },

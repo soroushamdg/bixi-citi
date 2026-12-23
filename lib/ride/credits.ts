@@ -472,5 +472,143 @@ export const CREDITS: Array<{ area: string; title: string; items: Credit[] }> = 
     "used": "Everything else you read"
    }
   ]
+ },
+ {
+  "area": "traffic",
+  "title": "Traffic and people",
+  "items": [
+   {
+    "what": "Bodies of the people on the street",
+    "title": "MakeHuman base mesh, skeleton, body shapes, casual suits, shoes and skin",
+    "author": "Data Collection AB, Joel Palmius, Jonas Hauquier and the MakeHuman community",
+    "source": "MakeHuman, through the npm package ara3d-data and the makehumancommunity/makehuman repository",
+    "url": "https://github.com/makehumancommunity/makehuman",
+    "licence": "CC0 1.0",
+    "used": "The rider's model again, simplified, dressed and posed in code for walkers, sitters and cyclists"
+   }
+  ]
+ },
+ {
+  "area": "bixi",
+  "title": "BIXI",
+  "items": [
+   {
+    "what": "Stations and live counts",
+    "title": "BIXI Montréal GBFS feed",
+    "author": "BIXI Montréal",
+    "source": "GBFS, public real-time feed",
+    "url": "https://gbfs.velobixi.com/gbfs/gbfs.json",
+    "licence": "Published by BIXI as open data",
+    "used": "Place, name, number and size of every station; bikes, e-bikes and free docks right now. Stations are moved a few metres to where the kerb leaves room; which dock holds which bike is ours"
+   },
+   {
+    "what": "Real rides",
+    "title": "BIXI trip history, January to October 2026",
+    "author": "BIXI Montréal",
+    "source": "BIXI open data",
+    "url": "https://bixi.com/en/open-data/",
+    "licence": "Published by BIXI as open data",
+    "used": "Every ride of 26 August 2026 with its stations, start and duration, and hourly averages per station. The streets each rider took are not in the data and are our guess"
+   }
+  ]
+ },
+ {
+  "area": "far",
+  "title": "Skyline and landmarks",
+  "items": [
+   {
+    "what": "City, water and bridges in the distance",
+    "title": "Montréal extract",
+    "author": "OpenStreetMap contributors",
+    "source": "OpenStreetMap, through BBBike",
+    "url": "https://www.openstreetmap.org/copyright",
+    "licence": "ODbL 1.0",
+    "used": "Outlines and heights of buildings, streets, parks, shores and bridge decks, merged into blocks beyond the streamed tiles. Bridge superstructures are modelled by formula on the mapped decks"
+   },
+   {
+    "what": "Land to the horizon",
+    "title": "Terrain Tiles",
+    "author": "Mapzen and its elevation data providers",
+    "source": "Registry of Open Data on AWS",
+    "url": "https://registry.opendata.aws/terrain-tiles/",
+    "licence": "Open data; attribution per source at https://github.com/tilezen/joerd/blob/master/docs/attribution.md",
+    "used": "One triangulated height field at true scale"
+   },
+   {
+    "what": "Trees and street lamps in the distance",
+    "title": "Arbres publics sur le territoire de la Ville; Poteaux de signalisation",
+    "author": "Ville de Montréal",
+    "source": "Données ouvertes",
+    "url": "https://donnees.montreal.ca/dataset/arbres",
+    "licence": "CC BY 4.0",
+    "used": "The ride's own trees and lamps, one point each. Yard and forest trees, and lamps beyond the ride, are inferred"
+   },
+   {
+    "what": "Landmarks",
+    "title": "Footprints from OpenStreetMap; models made for this site",
+    "author": "OpenStreetMap contributors (footprints)",
+    "source": "OpenStreetMap",
+    "url": "https://www.openstreetmap.org/copyright",
+    "licence": "ODbL 1.0",
+    "used": "Position, orientation and size. The models are written by formula from published dimensions; details are simplified and no photograph is used"
+   }
+  ]
+ },
+ {
+  "area": "finds",
+  "title": "Finds",
+  "items": [
+   {
+    "what": "Facts about places",
+    "title": "Wikipedia articles on Montréal places",
+    "author": "Wikipedia contributors",
+    "source": "Wikipedia",
+    "url": "https://en.wikipedia.org/wiki/Montreal",
+    "licence": "CC BY-SA 4.0",
+    "used": "Facts only, reworded; no text or pictures copied"
+   },
+   {
+    "what": "Facts about places",
+    "title": "Mémoires des Montréalais and Art public Montréal",
+    "author": "Ville de Montréal",
+    "source": "Ville de Montréal",
+    "url": "https://ville.montreal.qc.ca/memoiresdesmontrealais/",
+    "licence": "Facts only; no text or pictures copied",
+    "used": "Mile End, Saint-Louis town hall, Plaza Saint-Hubert, Lili St-Cyr, Tango de Montréal, Place Roy, Maisonneuve monument"
+   }
+  ]
+ },
+ {
+  "area": "signature",
+  "title": "Signature",
+  "items": [
+   {
+    "what": "Hand-made shopfronts, theatres, church, kiosk, painted houses and market hall in ride/build/signature",
+    "title": "Signature places",
+    "author": "BIXI Citi",
+    "source": "ride/build/signature",
+    "url": "https://bixi-citi.vercel.app/ride",
+    "licence": "own work",
+    "used": "Geometry and colours written for the ride on the footprints already credited in data.json. No photograph was used, traced or opened. Business names are set in plain lettering, not copies of logos."
+   },
+   {
+    "what": "Two murals for Leonard Cohen, Crescent Street and Saint-Laurent at Napoléon",
+    "title": "Tower of windows; Violet lines",
+    "author": "BIXI Citi",
+    "source": "ride/build/signature/places.ts",
+    "url": "https://bixi-citi.vercel.app/ride",
+    "licence": "own work",
+    "used": "Original abstract paintings computed by formula. They stand where the real murals are and do not reproduce them or any portrait."
+   },
+   {
+    "what": "Written description of the Rialto façade",
+    "title": "Rialto Theatre National Historic Site of Canada",
+    "author": "Parks Canada, Canada's Historic Places",
+    "source": "historicplaces.ca",
+    "url": "https://www.historicplaces.ca",
+    "licence": "read for reference, nothing copied",
+    "used": "Bays, orders and ornament of the front"
+   }
+  ]
  }
 ];

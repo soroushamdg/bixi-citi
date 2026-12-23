@@ -10,6 +10,7 @@ import type { ModuleFactory, RideModule, TileState } from "../core/types";
 import { createFleet, KIND, paintOf, SPECS, type Fleet } from "../models/cars/fleet";
 import type { RideAudio } from "./audio";
 import type { PropsModule } from "./props";
+import type { Stations } from "./stations";
 import { Flow } from "../traffic/flow";
 import { Net } from "../traffic/net";
 import { EMPTY, fillRow, hash, layRow, type Row } from "../traffic/parked";
@@ -29,11 +30,16 @@ export const createTraffic: ModuleFactory = (ctx): Traffic => {
   const sim = new Sim(net, (l) => tuner!.stopsOf(l));
   const tune = (tuner = new Tuner(net, sim, world)), flow = new Flow(net, sim, tune, ctx.rng(20260707));
   const rows = new Map<number, { t: TileState; r: Row }>(), rnd = ctx.rng(77);
-  let fleet: Fleet | null = null, filled = -1, fresh = true, lamps = 0, outIn = 9;
+  let fleet: Fleet | null = null, filled = -1, placed = 0, fresh = true, lamps = 0, outIn = 9;
 
   const when = () => ({ minute: clock.minute, season: ctx.season(), snow: light.snow.value });
   const most = () => Math.round(62 * ctx.q.crowd * (ctx.q.level === "standard" ? 1.2 : 1));
-  const fill = (key: number) => { const q = rows.get(key)!; fillRow(q.r, q.t.data.park, q.t.u, q.t.w, clock.minute); };
+  const fill = (key: number) => { const q = rows.get(key)!; fillRow(q.r, q.t.data.park, q.t.u, q.t.w, clock.minute); clear(q.r); };
+  /** nobody parks on a BIXI station */
+  const clear = (r: Row) => {
+    const s = ctx.get<Stations>("stations");
+    if (s?.blocks) for (let i = 0; i < r.n; i++) if (r.kind[i] !== EMPTY && (s.blocks(r.x[i], r.z[i], 1.2) || s.blocks(r.x[i] + r.hx[i] * 1.8, r.z[i] + r.hz[i] * 1.8, 1.2) || s.blocks(r.x[i] - r.hx[i] * 1.8, r.z[i] - r.hz[i] * 1.8, 1.2))) r.kind[i] = EMPTY;
+  };
 
   sim.onHonk = (c) => bus.emit("honk", { pos: new THREE.Vector3(c.x, world.groundY(c.x, c.z) + 0.8, c.z), kind: SPECS[c.kind].sound === "bus" ? "bus" : SPECS[c.kind].sound === "truck" ? "truck" : "car" });
 
@@ -157,6 +163,8 @@ export const createTraffic: ModuleFactory = (ctx): Traffic => {
       // another time of day was picked: other cars stand there. The slow clock changes nothing in front of our eyes
       if (Math.abs(clock.minute - filled) > 90) { filled = clock.minute; for (const k of rows.keys()) fill(k); restart(); }
       const p = player.pos, m = sim.movers;
+      const at = ctx.get<Stations>("stations")?.placed ?? 0;
+      if (at !== placed) { placed = at; for (const q of rows.values()) clear(q.r); }
       tune.work(fresh ? 60 : 1);
       if (fresh) {
         fresh = false;

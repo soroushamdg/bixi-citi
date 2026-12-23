@@ -17,6 +17,7 @@ import { decodeRideTerrain, heightAt } from "@/lib/ride/terrain";
 import { mulberry, type BuildCtx } from "../core/build";
 import { MAT } from "../core/mesh";
 import { planOf } from "../build/bld/plan";
+import { signatureOf } from "../build/signature";
 import { fill } from "../build/street/raster";
 import { SPECIES } from "../trees/species";
 import { areaOf, grow, simplify, toPath, union } from "../../scripts/ride/clip";
@@ -131,11 +132,12 @@ const fine: Prism[] = [], coarse: Prism[] = [];
     for (const g of t.bld) {
       if (g.lm && !SMALL.has(g.lm)) continue;
       const p = planOf(b, t, g);
+      if (p) signatureOf(g)?.tune?.(p);
       if (!p || insideExtra(p.cx + ox, oy - p.cz) || (p.area < 42 && p.h < 5)) continue;
       seen++;
       const xy: Array<[number, number]> = [];
       for (let i = 0; i < g.r[0].length; i += 2) xy.push([g.r[0][i] / 100 + ox, g.r[0][i + 1] / 100 + oy]);
-      const church = g.s === STYLE.church, white = g.s === STYLE.condo || g.s === STYLE.modernLow || (g.y > 2000 && p.rand < 0.6), f = p.look.front;
+      const church = g.s === STYLE.church && !signatureOf(g), white = g.s === STYLE.condo || g.s === STYLE.modernLow || (g.y > 2000 && p.rand < 0.6), f = p.look.front;
       const part: Part = {
         path: toPath(xy), area: p.area, h: church ? p.eave : p.h, base: p.base, foot: (g.m ?? 0) > 0 ? 0 : 1.5, mat: g.s === STYLE.towerGlass ? 255 : f.mat, rgb: f.rgb, style: g.s, fh: church ? 5.6 : p.fh, n: church ? 1 : p.n, rand: Math.floor(p.rand * 255),
         roof: church ? ROOF.church : p.roof === "gable" ? ROOF.metal : p.roof === "mansard" ? ROOF.slate : white ? ROOF.white : ROOF.tar, tile,

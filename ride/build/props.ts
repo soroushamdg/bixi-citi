@@ -6,6 +6,7 @@
  * Instances: heading is radians, model front = heading. "plate" is a printed
  * face: variant = PLATE, extra = index in tile.prop × 2 + side.
  */
+import { ownStatue } from "../finds/statues";
 import { PROP, type RideProp } from "@/lib/ride/format";
 import { RIDE_TILE } from "@/lib/ride/geo";
 import { KERB, type Builder } from "../core/build";
@@ -43,6 +44,7 @@ export const props: Builder = (b) => {
   t.prop.forEach((q: RideProp, i) => {
     const kind = q[0], x = q[1] / 100, y = q[2] / 100, h = (q[3] * Math.PI) / 180, z = -y;
     if (b.lod && !FAR.has(kind)) return;
+    if (kind === PROP.statue && ownStatue(t.u * RIDE_TILE + x, t.w * RIDE_TILE + y)) return;
     const g = ground(x, y), sx = Math.sin(h), sy = Math.cos(h), seed = rng();
     const body = BODY[kind];
     if (body && !b.lod) b.cir(x, z, body[0], g + body[1]);

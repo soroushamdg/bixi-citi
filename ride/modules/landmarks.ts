@@ -85,22 +85,7 @@ export const createLandmarks: ModuleFactory = (ctx) => {
   const inExtra = (x: number, z: number) => { for (const s of EXTRA) { const [p, q] = toLocal(s, x, -z); if (Math.abs(p) < s.L / 2 + 1.6 && Math.abs(q) < s.W / 2 + 1.6) return true; } return false; };
   const near = EXTRA.map((s) => { const [x, y] = project(s.lat, s.lon); return { x, z: -y, r: Math.hypot(s.L, s.W) / 2 + 4 }; });
   const touches = (t: TileState) => near.some((n) => { const x0 = t.u * RIDE_TILE, z1 = -t.w * RIDE_TILE; return n.x + n.r > x0 && n.x - n.r < x0 + RIDE_TILE && n.z - n.r < z1 && n.z + n.r > z1 - RIDE_TILE; });
-  const cleared = new WeakSet<object>(), walled = new WeakMap<object, Grid>();
-  /** the records carry no mark for these three, so their plain blocks are in the tile's buffers: fold them to a point there */
-  const clear = (t: Solid) => {
-    const m = t.mesh; if (!m || cleared.has(m)) return;
-    cleared.add(m);
-    const at = m.geometry.getAttribute("position") as unknown as THREE.GLBufferAttribute, n = at.count, ox = t.u * RIDE_TILE, oz = -t.w * RIDE_TILE;
-    gl.bindBuffer(gl.ARRAY_BUFFER, at.buffer as WebGLBuffer);
-    m.parts.forEach(({ name, from }, i) => {
-      if (name !== "bld" && name !== "trim") return;
-      const end = m.parts[i + 1]?.from ?? n, P = new Float32Array((end - from) * 3); if (!P.length) return;
-      gl.getBufferSubData(gl.ARRAY_BUFFER, from * 12, P);
-      let hit = false;
-      for (let k = 0; k < P.length; k += 3) if (inExtra(P[k] + ox, P[k + 2] + oz)) { P[k] = P[k + 2] = 0; P[k + 1] = -50; hit = true; }
-      if (hit) gl.bufferSubData(gl.ARRAY_BUFFER, from * 12, P);
-    });
-  };
+  const walled = new WeakMap<object, Grid>();
   const wall = (t: Solid) => {
     const b = t.built; if (!b) return;
     const more = solid.get(t.key), house = touches(t); if (!more && !house) return;
@@ -167,7 +152,7 @@ export const createLandmarks: ModuleFactory = (ctx) => {
       worker.onerror = (e) => { console.error("landmarks worker", e.message); ok(); };
       worker.postMessage({ keys: [...SITES.map((s) => s.key), "rotor", "cabin"] } satisfies LmAsk);
     }),
-    onTile(t) { if (touches(t)) clear(t as Solid); if (built) wall(t as Solid); },
+    onTile(t) { if (built) wall(t as Solid); },
     update() {
       if (!rotor || !cabins || !beam) return;
       clock();
