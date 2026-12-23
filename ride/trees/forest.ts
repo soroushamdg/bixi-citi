@@ -194,7 +194,7 @@ export function createForest(ctx: RideCtx): Forest {
     const s: Stand = { t, key: t.key, x0: ox, x1: ox + RIDE_TILE, z0: oz - RIDE_TILE, z1: oz, n, f: new Float32Array(n * F), u: new Uint32Array(n * U), far: new Float32Array(n * F), wide: new Float32Array(n), tall: new Float32Array(n), dbh: new Float32Array(n), minis: m, mf: new Float32Array(m * F), mu: new Uint32Array(m * U) };
     for (let i = 0; i < n; i++) {
       const a = i * INST, o = i * F, kind = T[a + 5], seed = T[a + 6];
-      pick(kind, T[a + 4], seed, pk);
+      pick(kind, T[a + 4], seed, pk); { const clip = T[a + 7] % 1; pk.s *= 1 - clip; pk.sy *= 1 - 0.75 * clip; }
       s.f[o] = T[a] + ox; s.f[o + 1] = T[a + 1]; s.f[o + 2] = T[a + 2] + oz; s.f[o + 3] = T[a + 3]; s.f[o + 4] = pk.s; s.f[o + 5] = pk.sy; s.f[o + 6] = pk.v; s.f[o + 7] = seed;
       for (let k = 0; k < F; k++) s.far[o + k] = s.f[o + k];
       s.far[o + 4] *= farScale[pk.v * 2]; s.far[o + 5] *= farScale[pk.v * 2 + 1]; s.far[o + 6] = farSlot(pk.v);

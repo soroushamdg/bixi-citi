@@ -1,7 +1,8 @@
 /**
  * Where trees and everything around them stand. Emits instance lists for ride/modules/trees.ts and critters.ts:
  *
- *   tree  scale = trunk diameter (cm), variant = TREE kind, extra = 0 recorded | 1 forest on the mountain | 2 back yard (atmosphere)
+ *   tree  scale = trunk diameter (cm), variant = TREE kind, extra = 0 recorded | 1 forest on the mountain | 2 back yard (atmosphere);
+ *         its fraction: how much narrower than grown free
  *   mini  scale, variant = MINI plant, extra = 0 plain | 1 flowering
  *   leaf  scale = size (m), variant = TREE kind (+ 32 for a drift of many), extra = seed of the tree it fell from
  *   crit  variant = CRIT kind, extra = how many
@@ -27,6 +28,7 @@ const VIEWS = [[-148, -1261, 190], [-182, -1190, 200]] as const;
 /** true when a tree with its top at `top` would stand in front of the skyline: east to south of a lookout, above a line 7° down */
 const blocks = (x: number, y: number, top: number) => VIEWS.some(([vx, vy, eye]) => { const d = Math.hypot(x - vx, y - vy), a = Math.atan2(x - vx, y - vy); return d < 260 && a > 0.95 && a < 3.25 && top > eye - d * 0.12; });
 const tall = (k: number, dbh: number) => SPECIES[k].h * Math.min(1.1, Math.max(0.35, (dbh / SPECIES[k].dbh) ** 0.6));
+const LANE = new Set<number>([SURF.road, SURF.bikeway]);
 const evergreen = (k: number) => k === TREE.spruce || k === TREE.pine;
 
 export const trees: Builder = (b) => {
@@ -45,7 +47,10 @@ export const trees: Builder = (b) => {
   const taken = new Uint8Array(100 * 100), list: Array<[kind: number, x: number, y: number, dbh: number, seed: number, r: number]> = [];
   const plant = (kind: number, x: number, y: number, dbh: number, seed: number, extra: number) => {
     const y0 = h(x, y) + lift(x, y), r = radiusOf(SPECIES[kind], Math.min(dbh, SPECIES[kind].dbh * 1.9));
-    b.inst("tree", x, y0 - 0.03, -y, seed * 6.283, dbh, kind, seed, extra);
+    // conifers keep their lowest boughs: beside a street the city clips them back to the kerb
+    let clip = 0;
+    if (evergreen(kind)) for (let a = 0; a < 16; a++) for (let d = 0.4; d < r * (1 - clip); d += 0.4) if (LANE.has(b.surfAt(x + Math.cos(a * 0.3927) * d, y + Math.sin(a * 0.3927) * d))) { clip = Math.min(0.6, 1 - d / r); break; }
+    b.inst("tree", x, y0 - 0.03, -y, seed * 6.283, dbh, kind, seed, extra + clip);
     list.push([kind, x, y, dbh, seed, r]);
     taken[Math.min(99, Math.max(0, Math.floor(y / 2))) * 100 + Math.min(99, Math.max(0, Math.floor(x / 2)))] = 1;
     if (kind === TREE.lilac) { if (dbh > 8) b.cir(x, -y, 0.35, y0 + 2); } else b.cir(x, -y, Math.max(0.06, dbh / 200) * 1.05, y0 + 5);
@@ -178,6 +183,8 @@ function pits(b: BuildCtx, list: Array<[number, number, number, number, number, 
     }
     const gap = Math.sqrt(d0), trunk = dbh / 200, half = Math.max(0.42, trunk + 0.16, Math.min(0.62, gap - 0.14)), long = half + (seed > 0.5 ? 0.42 : 0.08), kind = (seed * 7) % 1;
     const p = (l: number, d: number, up: number): [number, number, number] => { const X = x + ax * l - ay * d, Y = y + ay * l + ax * d; return [X, h(X, Y) + lift(x, y) + up, -Y]; };
+    // right at the kerb there is no room for one: it would stick out over the road
+    if ([[-long, -half], [long, -half], [long, half], [-long, half]].some(([l, d]) => LANE.has(b.surfAt(x + ax * l - ay * d, y + ay * l + ax * d)))) continue;
     // soil mounds slightly towards the trunk
     w.style(MAT.soil, [150, 126, 104], { ao: 0.85 });
     const c = [p(-long, -half, 0.012), p(long, -half, 0.012), p(long, half, 0.012), p(-long, half, 0.012)], q = trunk + 0.12, m = [p(-q, -q, 0.05), p(q, -q, 0.05), p(q, q, 0.05), p(-q, q, 0.05)];

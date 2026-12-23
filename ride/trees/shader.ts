@@ -50,6 +50,7 @@ void treeVertex() {
   if (leaf > 0.5) q += tNor * f * flex * 0.04 * sin(uTime * (5.5 + phase * 3.0) + ph * 3.0 + uv.x * 2.5);
   tPos = iPos.xyz + q;
   float d = distance(iPos.xz, uEye.xz), a = smoothstep(uBand.x, uBand.y, d), b = smoothstep(uBand.z, uBand.w, d);
+  float turn = leaf > 0.5 ? rnd * 0.98 : 0.5; // the wood itself in one go
   vDith = TREE_BAND;
   if (vDith.x >= vDith.y || tHide > 0.5) { tPos = iPos.xyz; tHide = 1.0; }
   vUvL = vec3(uv, layer); vLook = vec4(leaf, open, rnd, seed);
@@ -79,8 +80,8 @@ vec3 leafColour(vec3 t, float open, float rnd, float seed) {
   return c * min(1.7, t.r / 0.6);
 }`;
 
-/** near keeps to the first half of the noise, mid takes over where near leaves off, far after mid */
-const BANDS = { near: "vec2(0.0, 1.0 - a)", mid: "vec2(1.0 - a, 1.0 - b)", all: "vec2(0.0, 1.0)", mini: "vec2(0.0, 1.0 - a)" };
+/** near hands over to mid spray by spray (no pixel pattern right in front of you), mid to far through the noise */
+const BANDS = { near: "vec2(0.0, turn < a ? 0.0 : 1.0)", mid: "vec2(0.0, turn < a ? 1.0 - b : 0.0)", all: "vec2(0.0, 1.0)", mini: "vec2(0.0, 1.0 - a)" };
 export type Band = keyof typeof BANDS;
 
 const inject = (src: string, at: string, add: string) => src.replace(`#include <${at}>`, `#include <${at}>\n${add}`);
@@ -141,7 +142,8 @@ export function treeMaterial(m: THREE.MeshStandardMaterial, u: TreeUniforms, ban
         normal = normalize(abs(det) * normal - sign(det) * (dH.x * r1 + dH.y * r2));
       }
       if (uSnow > 0.0) {
-        float up = (vec4(normal, 0.0) * viewMatrix).y;
+        // by the spray, not by the needle: that would be a pattern of black and white dots
+        float up = isLeaf ? abs((vec4(nonPerturbedNormal, 0.0) * viewMatrix).y) : (vec4(normal, 0.0) * viewMatrix).y;
         // snow lies along the tops of limbs and on boughs; twigs carry a dusting
         float lie = vLook.x > 1.5 ? 0.22 : isLeaf ? smoothstep(0.25, 0.8, up + (vLook.y - 0.6) * 0.5) * 0.85 : smoothstep(0.35, 0.75, up);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.84, 0.9), lie * uSnow);
