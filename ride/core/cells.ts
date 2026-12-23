@@ -47,7 +47,7 @@ export class CellMesh extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
   readonly bytes: number;
   private main = new Runs(); private hid: Uint8Array; private stamp = -1;
   private E: Float32Array; private m: number; private wide: number; private each: number;
-  private todo: Array<{ to: number; buffer: WebGLBuffer; data: ArrayBufferView; at: number }> = []; private buffers: WebGLBuffer[] = [];
+  private todo: Array<{ buffer: WebGLBuffer; data: ArrayBufferView; at: number }> = []; private buffers: WebGLBuffer[] = [];
   readonly parts: TileMesh["parts"];
 
   constructor(private gl: WebGL2RenderingContext, d: TileMesh, material: THREE.Material, readonly ox: number, readonly oz: number) {
@@ -55,17 +55,22 @@ export class CellMesh extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
     const g = this.geometry, n = d.position.length / 3, short = d.index instanceof Uint16Array;
     this.E = d.entries; this.m = d.entries.length / ENTRY; this.hid = new Uint8Array(this.m); this.parts = d.parts;
     this.wide = short ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT; this.each = short ? 2 : 4;
-    const add = (data: ArrayBufferView, to: number, type: number, size: number, bytesEach: number, norm: boolean, count = n) => {
+    // sent through the copy target: three keeps the last thing's vertex array bound, and binding an index buffer there would swap that thing's own
+    const add = (data: ArrayBufferView, type: number, size: number, bytesEach: number, norm: boolean, count = n) => {
       const buffer = gl.createBuffer()!;
-      gl.bindBuffer(to, buffer); gl.bufferData(to, data.byteLength, gl.STATIC_DRAW);
-      this.todo.push({ to, buffer, data, at: 0 }); this.buffers.push(buffer);
+      if (data === d.index) {
+        // WebGL wants to be told first that this one holds indices; done with no vertex array bound
+        const now = gl.getParameter(gl.VERTEX_ARRAY_BINDING) as WebGLVertexArrayObject | null;
+        gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null); gl.bindVertexArray(now);
+      }
+      gl.bindBuffer(gl.COPY_WRITE_BUFFER, buffer); gl.bufferData(gl.COPY_WRITE_BUFFER, data.byteLength, gl.STATIC_DRAW);
+      this.todo.push({ buffer, data, at: 0 }); this.buffers.push(buffer);
       return new THREE.GLBufferAttribute(buffer, type as THREE.AttributeGPUType, size, bytesEach as 1 | 2 | 4, count, norm) as unknown as THREE.BufferAttribute;
     };
-    // between frames three leaves the default vertex array bound, so binding buffers here disturbs nothing
-    g.setAttribute("position", add(d.position, gl.ARRAY_BUFFER, gl.FLOAT, 3, 4, false)); g.setAttribute("normal", add(d.normal, gl.ARRAY_BUFFER, gl.BYTE, 4, 1, true));
-    g.setAttribute("uv", add(d.uv, gl.ARRAY_BUFFER, gl.FLOAT, 2, 4, false)); g.setAttribute("color", add(d.color, gl.ARRAY_BUFFER, gl.UNSIGNED_BYTE, 4, 1, true));
-    g.setAttribute("mat", add(d.mat, gl.ARRAY_BUFFER, gl.UNSIGNED_BYTE, 4, 1, false));
-    g.setIndex(add(d.index, gl.ELEMENT_ARRAY_BUFFER, this.wide, 1, this.each, false, d.index.length));
+    g.setAttribute("position", add(d.position, gl.FLOAT, 3, 4, false)); g.setAttribute("normal", add(d.normal, gl.BYTE, 4, 1, true));
+    g.setAttribute("uv", add(d.uv, gl.FLOAT, 2, 4, false)); g.setAttribute("color", add(d.color, gl.UNSIGNED_BYTE, 4, 1, true));
+    g.setAttribute("mat", add(d.mat, gl.UNSIGNED_BYTE, 4, 1, false));
+    g.setIndex(add(d.index, this.wide, 1, this.each, false, d.index.length));
     this.bytes = this.todo.reduce((s, t) => s + t.data.byteLength, 0);
     this.castShadow = this.receiveShadow = true; this.matrixAutoUpdate = false;
   }
@@ -75,8 +80,8 @@ export class CellMesh extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
     while (this.todo.length) {
       if (budget <= 0) return -1;
       const t = this.todo[0], n = Math.min(t.data.byteLength - t.at, Math.max(4096, budget & ~3));
-      gl.bindBuffer(t.to, t.buffer);
-      gl.bufferSubData(t.to, t.at, new Uint8Array(t.data.buffer, t.data.byteOffset + t.at, n));
+      gl.bindBuffer(gl.COPY_WRITE_BUFFER, t.buffer);
+      gl.bufferSubData(gl.COPY_WRITE_BUFFER, t.at, new Uint8Array(t.data.buffer, t.data.byteOffset + t.at, n));
       t.at += n; budget -= n;
       if (t.at >= t.data.byteLength) this.todo.shift();
     }
