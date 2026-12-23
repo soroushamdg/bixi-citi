@@ -20,7 +20,7 @@ Design & build: **Sora Bon (Soroush Bonab)** · [linktr.ee/soroucsh](https://lin
 
 **Showreel**: [video/bixi-citi-showreel.mp4](video/bixi-citi-showreel.mp4), 30 s at 1080p60. On the site, the share button (top right) plays it. It is made from the app itself (see [video/](video/README.md)).
 
-Made for laptops and desktops. On phones the dashboard shows a short note asking to open it on a bigger screen, and loads nothing else.
+Made for laptops and desktops. On phones the dashboard and the 3D ride each show a short note asking to open it on a bigger screen, and load nothing else.
 
 > Unofficial and not affiliated with BIXI Montréal. Trip data: [BIXI open data](https://bixi.com/en/open-data/). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Elevation: [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).
 

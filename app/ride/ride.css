@@ -53,6 +53,15 @@
 .rd-for-touch{display:none}
 @media (pointer:coarse){.rd-for-touch{display:block}.rd-for-keys{display:none!important}}
 
+/* ---------- phones: desktop only (same query as lib/device.ts) ---------- */
+.rd-phone{position:absolute;inset:0;z-index:7;overflow-y:auto;display:none;align-content:center;justify-items:start;gap:20px;padding:var(--st) var(--sr) var(--sb) var(--sl);background:var(--bg)}
+.rd-phone h1{font-size:34px;line-height:1.08;letter-spacing:-.02em}
+.rd[data-phone="yes"] .rd-phone{display:grid}
+@media (pointer:coarse) and (max-width:760px),(pointer:coarse) and (max-height:500px){
+  .rd[data-phone="unknown"] .rd-phone{display:grid}
+  .rd[data-phone="unknown"] .rd-open{display:none}
+}
+
 /* ---------- riding ---------- */
 .rd-hud{position:absolute;inset:0;z-index:2;pointer-events:none}
 .rd-hud :is(button){pointer-events:auto}
