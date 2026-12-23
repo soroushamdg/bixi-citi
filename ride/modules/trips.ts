@@ -8,7 +8,7 @@ import * as THREE from "three";
 import type { TripsApi } from "@/components/ride/contracts";
 import { runtime } from "@/components/ride/runtime";
 import { rideUI } from "@/lib/ride/store";
-import type { Hit, ModuleFactory, RideModule } from "../core/types";
+import type { ModuleFactory, RideModule } from "../core/types";
 import { find, loadDay, matchNow, running, steady, type Day, type Trip } from "../bixi/day";
 import { feed } from "../bixi/feed";
 import { Guide } from "../bixi/guide";
@@ -171,7 +171,6 @@ export const createTrips: ModuleFactory = (ctx): Trips => {
   };
 
   /* ---------- sitting back ---------- */
-  const NONE: Hit[] = [];
   const sitBack = (on: boolean) => {
     const r = race, p = me(), st = docks();
     wantAuto = false;
@@ -210,12 +209,6 @@ export const createTrips: ModuleFactory = (ctx): Trips => {
       r.off = d > 45 ? r.off + 0.2 : 0;
       if (r.off > 2.5) { const n = r.path.length, p = line(x, z, r.path[n - 2], r.path[n - 1]); if (p && p.length >= 4) setPath(r, p); r.off = 0; }
       if (!r.b && left < 14) finish(false);
-      if (auto?.active) {
-        // somebody in the way: wait, as anyone would
-        const s = Math.sin(player.heading), c = -Math.cos(player.heading), v = Math.max(3.2, player.speed * 0.9);
-        const hits = [2.6, v + 1.4].flatMap((m) => world.collide(x + s * m, z + c * m, 0.7)), busy = hits.length ? hits : NONE;
-        auto.paused = busy.some((h) => h.kind === "car" || h.kind === "person");
-      }
     }
     guide.update(r.path, r.s, r.at);
   };

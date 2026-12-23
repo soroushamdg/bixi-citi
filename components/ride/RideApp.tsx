@@ -12,9 +12,15 @@ import { bootRide } from "./start";
 import { startRiding } from "./Opening";
 import { Touch } from "./Touch";
 
-const CityMap = dynamic(() => import("./CityMap"), { ssr: false });
-const Photo = dynamic(() => import("./Photo"), { ssr: false });
-const DataSlot = dynamic(() => import("./DataSlot"), { ssr: false });
+/** a screen that could not be downloaded: say so and ride on, instead of losing the ride to an error */
+function Missing() {
+  useEffect(() => { rideUI.setState({ toast: { text: "That could not be downloaded. Check your connection and reload the page.", at: performance.now() } }); goTo("ride"); }, []);
+  return null;
+}
+const missing = () => ({ default: Missing });
+const CityMap = dynamic(() => import("./CityMap").catch(missing), { ssr: false });
+const Photo = dynamic(() => import("./Photo").catch(missing), { ssr: false });
+const DataSlot = dynamic(() => import("./DataSlot").catch(missing), { ssr: false });
 
 const typing = (e: KeyboardEvent) => (e.target as HTMLElement).matches?.("input:not([type=range]),textarea,select");
 const PHASE_KEY: Record<string, Phase> = { KeyM: "map", KeyP: "photo", KeyT: "data" };
@@ -69,7 +75,7 @@ function useIdle() {
   const [idle, setIdle] = useState<"" | "pointer" | "all">("");
   useEffect(() => {
     let pointer = performance.now(), any = pointer;
-    const point = () => { pointer = any = performance.now(); setIdle(""); }, act = () => { any = performance.now(); };
+    const point = () => { pointer = any = performance.now(); setIdle(""); }, act = () => { any = performance.now(); setIdle((i) => (i === "all" ? "pointer" : i)); };
     const t = setInterval(() => {
       const now = performance.now(), s = rideUI.getState();
       if (s.phase !== "ride" || !runtime.getState().started || Math.abs(s.speed) > 0.3 || s.prompt || s.hint || s.trip) any = now;

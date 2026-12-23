@@ -63,15 +63,23 @@ export class Tuner {
     this.stops.set(key, found);
   }
 
-  /** measure a street or two; call every frame */
-  work(max = 2) {
-    for (let i = this.todo.length - 1; i >= 0 && max > 0; i--) {
-      const l = this.todo[i];
-      const keys = this.at.get(l)!; let have = 0;
-      for (const k of keys) if (this.world.tile((k >> 10) - 512, (k & 1023) - 512)?.data) have++;
-      if (have < keys.length * 0.6) { if (!have) this.todo.splice(i, 1); continue; }
-      this.todo.splice(i, 1); max--;
-      if (!l.tuned) this.measure(l, keys);
+  /** measure a street or two, the nearest to (x, z) first; call every frame */
+  work(max = 2, x = 0, z = 0) {
+    for (; max > 0 && this.todo.length; max--) {
+      let best = -1, bd = Infinity;
+      for (let i = this.todo.length - 1; i >= 0; i--) {
+        const l = this.todo[i], keys = this.at.get(l)!; let have = 0;
+        for (const k of keys) if (this.world.tile((k >> 10) - 512, (k & 1023) - 512)?.data) have++;
+        // out of sight again, or measured along with its twin; the last one, already looked at, takes its place
+        if (l.tuned || !have) { const last = this.todo.pop()!; if (i < this.todo.length) { this.todo[i] = last; if (best === this.todo.length) best = i; } continue; }
+        if (have < keys.length * 0.6) continue;
+        const m = (l.p.length >> 2) * 2, d = Math.min((l.p[0] - x) ** 2 + (l.p[1] - z) ** 2, (l.p[m] - x) ** 2 + (l.p[m + 1] - z) ** 2, (l.to.x - x) ** 2 + (l.to.z - z) ** 2);
+        if (d < bd) { bd = d; best = i; }
+      }
+      if (best < 0) return;
+      const l = this.todo[best], last = this.todo.pop()!;
+      if (best < this.todo.length) this.todo[best] = last;
+      this.measure(l, this.at.get(l)!);
     }
   }
 

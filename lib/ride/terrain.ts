@@ -1,5 +1,5 @@
 /**
- * Ground heights for the ride: one smoothed 20 m grid over the whole area
+ * Ground heights for the ride: one smoothed 12 m grid over the whole area
  * plus a margin (public/ride/terrain.bin.gz). Sampling is a quadratic
  * B-spline, so slopes are continuous and a rolling wheel never feels a crease.
  *

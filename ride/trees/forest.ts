@@ -343,7 +343,7 @@ const PETALS: RGB3[] = [[226, 180, 40], [196, 84, 40], [150, 60, 120], [214, 206
 function dressMini(k: number, seed: number, bloom: boolean, season: string, out: Uint32Array, o: number) {
   const g = 0.85 + 0.3 * fr(seed * 9.1), aut = season === "autumn", win = season === "winter";
   let a: RGB3 = [78, 104, 46], b: RGB3 = [50, 72, 34], c: RGB3 = [96, 82, 68], keep = 1, ever = 0;
-  if (k === MINI.ivy) { if (aut) { a = fr(seed * 5) < 0.6 ? [156, 40, 28] : [176, 96, 34]; b = [96, 92, 40]; keep = 0.85; } else if (!win) { a = [66, 96, 42]; b = [42, 66, 32]; } else keep = 0; }
+  if (k === MINI.ivy) { if (aut) { a = fr(seed * 5) < 0.6 ? [124, 34, 26] : [140, 78, 32]; b = [96, 92, 40]; keep = 0.85; } else if (!win) { a = [66, 96, 42]; b = [42, 66, 32]; } else keep = 0; }
   else if (k === MINI.bed) { c = PETALS[Math.floor(fr(seed * 17.3) * PETALS.length)]; if (aut) { a = [122, 118, 52]; b = [92, 92, 44]; keep = 0.8; } if (win) { a = [120, 98, 66]; b = [92, 76, 54]; c = [104, 86, 62]; ever = 255; keep = 0.35; } }
   else if (k === MINI.sapling) { if (aut) { a = [196, 156, 48]; b = [130, 128, 48]; keep = 0.7; } else if (win) keep = 0; }
   // boxwood and yew stay green, spirea and burning bush turn

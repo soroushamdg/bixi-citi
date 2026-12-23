@@ -201,59 +201,62 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
   let env: THREE.WebGLRenderTarget | null = null;
 
   /* ---------- lamp field ---------- */
-  const lampGeo = new THREE.InstancedBufferGeometry();
-  lampGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
-  lampGeo.setIndex([0, 1, 2, 0, 2, 3]);
-  const aPos = new THREE.InstancedBufferAttribute(new Float32Array(MAX_LAMPS * 4), 4).setUsage(THREE.DynamicDrawUsage), aCol = new THREE.InstancedBufferAttribute(new Float32Array(MAX_LAMPS * 4), 4).setUsage(THREE.DynamicDrawUsage);
-  lampGeo.setAttribute("aPos", aPos); lampGeo.setAttribute("aCol", aCol);
+  // lamps are uploaded only when tiles or the place change and both halves draw the same buffer; what moves has a small one of its own
+  const quads = (max: number) => {
+    const g = new THREE.InstancedBufferGeometry(), a = () => new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    const pos = a(), col = a(); g.setAttribute("aPos", pos); g.setAttribute("aCol", col); g.instanceCount = 0;
+    return { g, P: pos.array as Float32Array, C: col.array as Float32Array, send(n: number) { g.instanceCount = n; for (const q of [pos, col]) { q.clearUpdateRanges(); q.addUpdateRange(0, n * 4); q.needsUpdate = true; } } };
+  };
+  const still = quads(MAX_LAMPS), moving = quads(MAX_FLASH);
   const lampMat = new THREE.ShaderMaterial({
     name: "lamp-field", glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, transparent: true,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
-    uniforms: { uInv: { value: 1 } },
-    // aPos: x, z from the field's centre, lamp height absolute, height over ground (negative: a moving light)
-    vertexShader: /* glsl */ `in vec4 aPos, aCol; uniform float uInv; out vec2 vO; flat out vec4 vP, vC;
-      void main() { vO = position.xy * aCol.w; vP = aPos; vC = aCol; gl_Position = vec4((aPos.xy + vO) * uInv * 2.0, 0.0, 1.0); }`,
+    uniforms: { uInv: { value: 1 }, uOff: { value: new THREE.Vector2() } },
+    // aPos: x, z from the far field's centre, lamp height absolute, height over ground (negative: a moving light)
+    vertexShader: /* glsl */ `in vec4 aPos, aCol; uniform float uInv; uniform vec2 uOff; out vec2 vO; flat out vec4 vP, vC;
+      void main() { vO = position.xy * aCol.w; vP = aPos; vC = aCol; gl_Position = vec4((aPos.xy + uOff + vO) * uInv * 2.0, 0.0, 1.0); }`,
     fragmentShader: /* glsl */ `precision highp float; in vec2 vO; flat in vec4 vP, vC; layout(location = 0) out vec4 A; layout(location = 1) out vec4 B;
       void main() {
         float d = length(vO) / vC.w; if (d >= 1.0) discard;
         float w = 1.0 - d * d; w *= w;
         bool mov = vP.w < 0.0;
         float h2 = mov ? max(vP.w * vP.w, vC.w * vC.w * 0.05) : vP.w * vP.w, o2 = dot(vO, vO);
-        vec3 c = vC.rgb * (0.6 * w * (h2 + 1.0) / (o2 + h2 + 1.0));
+        // lenses throw light outwards so that pools meet: weaker than the square of the distance
+        float q = (h2 + 1.0) / (o2 + h2 + 1.0);
+        vec3 c = vC.rgb * (0.58 * w * (mov ? q * 0.7 : sqrt(q)));
         float l = dot(c, vec3(0.3, 0.6, 0.1)) + 1e-6;
         A = vec4(c, l); B = vec4(-vO * l, vP.z * l, (mov ? min(h2, 3.0) : h2) * l);
       }`,
   });
-  const lampMesh = new THREE.Mesh(lampGeo, lampMat); lampMesh.frustumCulled = false;
+  const lampMesh = new THREE.Mesh(still.g, lampMat), flashMesh = new THREE.Mesh(moving.g, lampMat); lampMesh.frustumCulled = flashMesh.frustumCulled = false;
   const lampScene = new THREE.Scene(), flat = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
-  lampScene.add(lampMesh);
-  let farX = NaN, farZ = NaN, lampStamp = -1, near: number[] = [], dirty = true;
+  lampScene.add(lampMesh, flashMesh);
+  let farX = NaN, farZ = NaN, lampStamp = -1, dirty = true;
   const flashes = new Float32Array(MAX_FLASH * 8);
   const clearC = new THREE.Color();
   let nFlash = 0, flashFrame = -1;
-  const paint = (n: number, x: number, w: number, inv: number) => {
-    lampGeo.instanceCount = n;
-    aPos.clearUpdateRanges(); aCol.clearUpdateRanges(); aPos.addUpdateRange(0, n * 4); aCol.addUpdateRange(0, n * 4);
-    aPos.needsUpdate = aCol.needsUpdate = true;
-    lampMat.uniforms.uInv.value = inv;
+  const paint = (x: number, w: number, inv: number, ox: number, oz: number) => {
+    lampMat.uniforms.uInv.value = inv; (lampMat.uniforms.uOff.value as THREE.Vector2).set(ox, oz);
     field.viewport.set(x, 0, w, FIELD); field.scissor.set(x, 0, w, FIELD); field.scissorTest = true;
     renderer.setRenderTarget(field);
     // sums start from nothing in all four channels; the canvas clears to opaque
     const a = renderer.getClearAlpha(); renderer.getClearColor(clearC); renderer.setClearColor(0, 0); renderer.clear(true, false, false); renderer.setClearColor(clearC, a);
-    if (n) renderer.render(lampScene, flat);
+    lampMesh.visible = still.g.instanceCount > 0; flashMesh.visible = x === 0 && moving.g.instanceCount > 0;
+    if (lampMesh.visible || flashMesh.visible) renderer.render(lampScene, flat);
   };
   const lampField = () => {
-    const cx = camera.position.x, cz = camera.position.z, P = aPos.array as Float32Array, C = aCol.array as Float32Array;
+    const cx = camera.position.x, cz = camera.position.z;
     let stamp = 0;
     for (const t of ctx.world.tiles()) if (t.built) stamp = (stamp * 31 + t.u * 7 + t.w * 131 + t.built.lamp.length) | 0;
     if (stamp !== tileStamp) { tileStamp = stamp; dirty = true; }
-    const on = U.rideNight.value.y > 0.001, oldAuto = renderer.autoClear;
+    const on = half && U.rideNight.value.y > 0.001, oldAuto = renderer.autoClear;
     U.rideFieldFar.value.w = on ? 1 : 0;
     if (!on) return;
     renderer.autoClear = false;
     if (stamp !== lampStamp || Math.hypot(cx - farX, cz - farZ) > 24 || Number.isNaN(farX)) {
-      lampStamp = stamp; farX = cx; farZ = cz; near = [];
-      let n = 0;
+      lampStamp = stamp; farX = cx; farZ = cz;
+      const { P, C } = still; let n = 0;
       for (const t of ctx.world.tiles()) {
         const L = t.built?.lamp;
         if (!L) continue;
@@ -264,26 +267,23 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
           P[n * 4] = x - farX; P[n * 4 + 1] = z - farZ; P[n * 4 + 2] = L[i + 1]; P[n * 4 + 3] = h;
           C[n * 4] = L[i + 3]; C[n * 4 + 1] = L[i + 4]; C[n * 4 + 2] = L[i + 5]; C[n * 4 + 3] = R;
           n++;
-          if (Math.abs(x - farX) < NEAR_M / 2 + R + 26 && Math.abs(z - farZ) < NEAR_M / 2 + R + 26) near.push(x, z, L[i + 1], h, L[i + 3], L[i + 4], L[i + 5], R);
         }
       }
       U.rideFieldFar.value.set(farX, farZ, 1 / FAR_M, 1);
-      paint(n, FIELD, FIELD, 1 / FAR_M);
+      still.send(n);
+      paint(FIELD, FIELD, 1 / FAR_M, 0, 0);
     }
     const tx = NEAR_M / FIELD, nx = Math.round(cx / tx) * tx, nz = Math.round(cz / tx) * tx;
-    let n = 0;
-    for (let i = 0; i < near.length && n < MAX_LAMPS - MAX_FLASH; i += 8, n++) {
-      P[n * 4] = near[i] - nx; P[n * 4 + 1] = near[i + 1] - nz; P[n * 4 + 2] = near[i + 2]; P[n * 4 + 3] = near[i + 3];
-      C[n * 4] = near[i + 4]; C[n * 4 + 1] = near[i + 5]; C[n * 4 + 2] = near[i + 6]; C[n * 4 + 3] = near[i + 7];
-    }
     if (ctx.clock.frame > flashFrame + 1) nFlash = 0;
-    for (let i = 0; i < nFlash; i++, n++) {
-      const o = i * 8;
-      P[n * 4] = flashes[o] - nx; P[n * 4 + 1] = flashes[o + 2] - nz; P[n * 4 + 2] = flashes[o + 1]; P[n * 4 + 3] = -Math.max(0.3, flashes[o + 1] - ctx.world.groundY(flashes[o], flashes[o + 2]));
+    const { P, C } = moving;
+    for (let n = 0; n < nFlash; n++) {
+      const o = n * 8;
+      P[n * 4] = flashes[o] - farX; P[n * 4 + 1] = flashes[o + 2] - farZ; P[n * 4 + 2] = flashes[o + 1]; P[n * 4 + 3] = -Math.max(0.3, flashes[o + 1] - ctx.world.groundY(flashes[o], flashes[o + 2]));
       C[n * 4] = flashes[o + 3]; C[n * 4 + 1] = flashes[o + 4]; C[n * 4 + 2] = flashes[o + 5]; C[n * 4 + 3] = flashes[o + 6];
     }
     U.rideFieldNear.value.set(nx, nz, 1 / NEAR_M, 1);
-    paint(n, 0, FIELD, 1 / NEAR_M);
+    if (nFlash) moving.send(nFlash); else moving.g.instanceCount = 0;
+    paint(0, FIELD, 1 / NEAR_M, farX - nx, farZ - nz);
     renderer.autoClear = oldAuto;
     renderer.setRenderTarget(null);
   };
@@ -300,7 +300,7 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
   up.blending = THREE.CustomBlending; up.blendSrc = up.blendDst = THREE.OneFactor; up.transparent = true;
   const blur = pass("ao-blur", BLUR_FRAG, { tAO: { value: null }, uDir: px() });
   const dof = pass("dof", DOF_FRAG, { tSrc: { value: null }, uPx: px(), uFocus: { value: 5 }, uAperture: { value: 40 }, tDepth, uScale, uProj });
-  const mkAO = (d: number, s: number) => pass("ao", AO_FRAG, { tDepth, uScale, uProj, uPx: px(), uFrame: { value: 0 } }, { DIRS: d, STEPS: s, RADIUS: "1.7" });
+  const mkAO = (d: number, s: number) => pass("ao", AO_FRAG, { tDepth, uScale, uProj, uPx: px() }, { DIRS: d, STEPS: s, RADIUS: "1.7" });
   const mkFinal = (fxaa: boolean) => pass("final", FINAL_FRAG, {
     tSrc: { value: null }, tBloom: { value: null }, tAO: { value: null }, uScale, uPx: px(), uExposure: { value: 1 }, uBloom: { value: 0 }, uAO: { value: 0 }, uNight: night, uTime: { value: 0 }, uSharp: { value: 0.08 }, uLook: { value: new THREE.Vector2(1.36, 1.2) },
   }, fxaa ? { FXAA: "" } : {});
@@ -315,7 +315,7 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
     // 11-bit floats halve the traffic on shared memory; the sky dithers its own bands
     const hdr = !half ? { type: THREE.UnsignedByteType } : small && gl.getExtension("EXT_color_buffer_float") ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat as THREE.PixelFormat } : { type: THREE.HalfFloatType };
     main = new THREE.WebGLRenderTarget(W, H, { ...hdr, samples: q.msaa, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-    const readDepth = q.ao || q.level === "film";
+    const readDepth = half && (q.ao || q.level === "film");
     // reversed depth is worth it only in floats, and three makes a float buffer only for a texture
     if (reversed || readDepth) main.depthTexture = new THREE.DepthTexture(W, H, reversed ? THREE.FloatType : THREE.UnsignedIntType);
     main.resolveDepthBuffer = readDepth;
@@ -324,7 +324,7 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
       aoA = new THREE.WebGLRenderTarget(Math.ceil(W / k), Math.ceil(H / k), o); aoB = new THREE.WebGLRenderTarget(Math.ceil(W / k), Math.ceil(H / k), o);
     }
     tDepth.value = readDepth ? main.depthTexture : null;
-    if (q.bloom) for (let i = 0, w = W >> 1, h = H >> 1; i < 6 && h > 6; i++, w >>= 1, h >>= 1) chain.push(new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false }));
+    if (half && q.bloom) for (let i = 0, w = W >> 1, h = H >> 1; i < 6 && h > 6; i++, w >>= 1, h >>= 1) chain.push(new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false }));
     aoMat.dispose(); final.dispose();
     aoMat = q.level === "film" ? mkAO(3, 8) : mkAO(2, 5); final = mkFinal(q.msaa === 0);
   };
@@ -367,7 +367,8 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
     moonDir.set(Math.sin(mAz) * Math.cos(mAlt), Math.sin(mAlt), -Math.cos(mAz) * Math.cos(mAlt));
     const nt = smooth(0.05, -0.12, alt);
     night.value = nt; snow.value = season === "winter" ? 1 : 0; time.value = clock.t;
-    U.rideNight.value.set(nt, smooth(0.2, 0.5, nt), snow.value, clock.t);
+    // street lamps come on while the sky still has light: that half hour is the best of the day
+    U.rideNight.value.set(nt, smooth(0.09, 0.035, alt), snow.value, clock.t);
     const cloud = season === "winter" ? 0.5 : 0.46, key = Math.round(alt * 500) + snow.value * 1e5 + (season === "summer" ? 1e6 : 0);
     if (key !== lutKey) {
       lutKey = key;
@@ -379,7 +380,7 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
       ambientSH(lut, alt, az, b, nt, cloud, sun, sh);
       // a little more sky than nature gives: a screen cannot show what the eye adapts to
       // and less blue, as a camera balanced for shade would have it
-      shV.forEach((v, i) => { const y = 0.3 * sh[i * 3] + 0.59 * sh[i * 3 + 1] + 0.11 * sh[i * 3 + 2]; v.set(sh[i * 3], sh[i * 3 + 1], sh[i * 3 + 2]).lerp(c3.setScalar(y), 0.4 * (1 - nt)).multiplyScalar(1.6 - 0.35 * nt); });
+      shV.forEach((v, i) => { const y = 0.3 * sh[i * 3] + 0.59 * sh[i * 3 + 1] + 0.11 * sh[i * 3 + 2]; v.set(sh[i * 3], sh[i * 3 + 1], sh[i * 3 + 2]).lerp(c3.setScalar(y), 0.4 * (1 - smooth(0.12, -0.02, alt))).multiplyScalar(1.6 - 0.35 * nt); });
       const moon = smooth(-0.07, -0.2, alt), day = alt > -0.075;
       const c = suns[0].color;
       if (day) { c.setRGB(sun[0], sun[1], sun[2]); sunDir.copy(sunTrue); if (sunDir.y < 0.02) { sunDir.y = 0.02; sunDir.normalize(); } } else { c.setRGB(0.055 * moon, 0.075 * moon, 0.125 * moon); sunDir.copy(moonDir); }
@@ -393,7 +394,8 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
       U.rideFogB.value.set(9.5e-5 * h, 1.2e-4 * h, 1.75e-4 * h, 1 / 700);
       const lum = (x: V3) => 0.2126 * x[0] + 0.7152 * x[1] + 0.0722 * x[2];
       const L = 0.051 * (lum(sun) * Math.max(0, Math.sin(alt)) * 0.45 + lum(b.sky) * 0.8 + 0.2 * nt + 0.004) * (1 + 0.8 * snow.value);
-      self.exposure = Math.min(6.6, 1.8 * (0.114 / L) ** 0.72);
+      // the eye opens furthest between sunset and full night, before lamps and windows take over
+      self.exposure = Math.min(6.6 + 3.4 * smooth(0.05, -0.02, alt) * (1 - 0.7 * smooth(-0.06, -0.15, alt)), 1.8 * (0.114 / L) ** 0.72);
     }
     const ek = `${Math.round(alt * 60)}|${Math.round(nt * 8)}|${season}|${ctx.q.level}`;
     if (ek !== envKey) {
@@ -512,7 +514,7 @@ export function createLight(ctx: Omit<RideCtx, "light" | "worldMaterial">): Ligh
       if (timing) { gl.endQuery(TQ!.TIME_ELAPSED_EXT); queries.push(timing); timing = null; }
     },
     dispose() {
-      drop(); field.dispose(); noise.dispose(); lutTex.dispose(); env?.dispose(); pmrem.dispose(); tri.dispose(); lampGeo.dispose();
+      drop(); field.dispose(); noise.dispose(); lutTex.dispose(); env?.dispose(); pmrem.dispose(); tri.dispose(); still.g.dispose(); moving.g.dispose();
       for (const m of [lampMat, down, up, blur, dof, aoMat, final, sky.material as THREE.Material, envSky.material as THREE.Material]) m.dispose();
       for (const l of suns) { l.shadow.map?.depthTexture?.dispose(); l.shadow.dispose(); scene.remove(l, l.target); }
       queries.concat(free).forEach((x) => gl.deleteQuery(x));

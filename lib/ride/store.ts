@@ -70,11 +70,29 @@ export const useRide = <T,>(sel: (s: RideUI) => T) => useStore(rideUI, sel);
 export const setSetting = <K extends keyof Settings>(k: K, v: Settings[K]) =>
   rideUI.setState((s) => ({ settings: { ...s.settings, [k]: v } }));
 
+const oneOf = <T,>(v: unknown, among: readonly T[], or: T): T => (among.includes(v as T) ? (v as T) : or);
+const num = (v: unknown, lo: number, hi: number, or: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or);
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const words = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string"))] : []);
+const numbers = (v: unknown) => Object.fromEntries(Object.entries(obj(v)).filter((e): e is [string, number] => Number.isFinite(e[1])));
+/** What storage holds may be old, cut short or edited: keep what makes sense, or one bad value stops every later ride. */
+export function readSaved(raw: unknown): Saved {
+  const r = obj(raw), s = obj(r.settings), D = DEFAULTS, flag = (k: "sound" | "hud" | "ghosts") => oneOf(s[k], [true, false], D[k]);
+  return {
+    settings: {
+      sound: flag("sound"), hud: flag("hud"), ghosts: flag("ghosts"), volume: num(s.volume, 0, 1, D.volume), minute: num(s.minute, 0, 1439, D.minute),
+      time: oneOf(s.time, ["fixed", "flow", "live"], D.time), season: oneOf(s.season, ["summer", "autumn", "winter"], D.season),
+      view: oneOf(s.view, ["handlebars", "behind"], D.view), picture: oneOf(s.picture, ["auto", "low", "standard", "high", "film"], D.picture), units: oneOf(s.units, ["kmh", "mph"], D.units),
+    },
+    finds: numbers(r.finds), tricks: numbers(r.tricks), hoods: words(r.hoods), docks: words(r.docks), metres: num(r.metres, 0, 1e9, 0),
+  };
+}
+
 /** Read saved progress, then keep saving it (at most once a second). Browser only. */
 export function persistRide(): () => void {
   try {
-    const s = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Saved> | null;
-    if (s) rideUI.setState({ ...s, settings: { ...DEFAULTS, ...s.settings } });
+    const raw = localStorage.getItem(KEY);
+    if (raw) rideUI.setState(readSaved(JSON.parse(raw)));
   } catch { /* private mode or old data: start fresh */ }
   let timer: ReturnType<typeof setTimeout> | undefined;
   const save = () => {
@@ -86,5 +104,5 @@ export function persistRide(): () => void {
     if (a.settings !== b.settings || a.finds !== b.finds || a.hoods !== b.hoods || a.docks !== b.docks || a.tricks !== b.tricks || Math.abs(a.metres - b.metres) > 0) timer ??= setTimeout(save, 1000);
   });
   addEventListener("pagehide", save);
-  return () => { un(); clearTimeout(timer); removeEventListener("pagehide", save); };
+  return () => { un(); if (timer) { clearTimeout(timer); save(); } removeEventListener("pagehide", save); };
 }

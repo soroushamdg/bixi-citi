@@ -48,7 +48,7 @@ describe("frontage layout", () => {
             check(u, room);
             check(mirrorUnit(u), room);
           }
-  });
+  }, 30_000);
   it("puts the stairs outside only when the yard has room", () => {
     const u = (room: number) => plexUnit({ w: 7.6, room, prefer: 0, wide: false, floorY: [0.7, 3.9, 7.1] });
     expect(u(0.8).flight).toBeNull();

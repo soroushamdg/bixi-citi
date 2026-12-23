@@ -81,3 +81,33 @@ export function createTrack(path: ArrayLike<number>, speed: SpeedProfile = 5.6):
 export const pace = (v: number, limit: number, dt: number) => (v < limit ? Math.min(limit, v + GO * dt) : Math.max(limit, v - STOP * 1.6 * dt));
 export const leanFor = (v: number, curve: number) => Math.atan((v * v * curve) / G);
 export const steerFor = (curve: number) => Math.atan(WHEELBASE * curve);
+
+/** something within reach of the front wheel: does it stand still for good, and how far to the right it wants the bike (metres, negative is left) */
+export interface InTheWay { still: boolean; push: number }
+/** seconds before a rider stops waiting and goes round */
+const PATIENCE = 7;
+/**
+ * Manners of the bike that rides by itself. It waits for people and moving cars, passes what will never move (a parked car
+ * beside the track), and after a while goes round anything: nobody waits behind a queue for ever.
+ */
+export function createManners() {
+  let waited = 0, clear = 0;
+  const m = {
+    blocked: false,
+    /** metres right of the line */
+    side: 0,
+    read(list: readonly InTheWay[], dt: number) {
+      let push = 0;
+      m.blocked = false;
+      for (const h of list) {
+        if (h.still || waited > PATIENCE) { if (Math.abs(h.push) > Math.abs(push)) push = h.push; } else m.blocked = true;
+      }
+      if (m.blocked) waited += dt;
+      clear = list.length ? 0 : clear + dt;
+      if (clear > 1.5) waited = 0;
+      if (push) m.side = Math.max(-2.2, Math.min(2.2, m.side + Math.sign(push) * Math.min(Math.abs(push), 1.8 * dt)));
+      else m.side -= Math.sign(m.side) * Math.min(Math.abs(m.side), 0.4 * dt);
+    },
+  };
+  return m;
+}

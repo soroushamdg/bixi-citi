@@ -78,7 +78,7 @@ export function yards(P: Plan, w: MeshWriter) {
       const [x0, y0, x1, y1] = [a.p[i], a.p[i + 1], a.p[i + 2], a.p[i + 3]], L = Math.hypot(x1 - x0, y1 - y0);
       if (L < 0.4 || P.at((x0 + x1) / 2, (y0 + y1) / 2) >= 0) continue;
       const nx = (-(y1 - y0) / L) * s * 0.07, ny = ((x1 - x0) / L) * s * 0.07, H = KERB + 0.05;
-      shade(w, wood ? MAT.wood : MAT.concrete, wood ? [170, 140, 110] : [214, 208, 198], 0.95);
+      shade(w, wood ? MAT.wood : MAT.concrete, wood ? [112, 104, 94] : [206, 203, 196], 0.9);
       const v = (x: number, y: number, h: number, X: number, U: number, u: number, t: number) => w.vert(x, D.h(x, y) + h, -y, (-nx / 0.07) * X, U, (ny / 0.07) * X, u, t);
       const b = v(x0, y0, KERB - 0.03, 1, 0, 0, 0); v(x1, y1, KERB - 0.03, 1, 0, L, 0); v(x1, y1, H, 1, 0, L, 0.08); v(x0, y0, H, 1, 0, 0, 0.08);
       v(x0, y0, H, 0, 1, 0, 0.1); v(x1, y1, H, 0, 1, L, 0.1); v(x1 + nx, y1 + ny, H, 0, 1, L, 0.17); v(x0 + nx, y0 + ny, H, 0, 1, 0, 0.17);

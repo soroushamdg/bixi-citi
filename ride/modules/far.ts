@@ -8,6 +8,7 @@
  */
 import * as THREE from "three";
 import { RIDE_TILE, RIDE_TILES } from "@/lib/ride/geo";
+import { MAT } from "../core/mesh";
 import { geometryOf } from "../core/world";
 import type { ModuleFactory, RideModule, TileState } from "../core/types";
 import type { LightCore } from "./light";
@@ -15,7 +16,7 @@ import type { FarAsk, FarChunk, FarReply } from "../far/far.worker";
 import { TREE } from "@/lib/ride/format";
 import { dress } from "../trees/forest";
 import { CHUNK, HIGH, NU, NW, type FarTrees } from "../far/format";
-import { DITHER, HIGH_PARS, LAND_FRAG, LAND_PARS, SKY_PARS, SQUEEZE, treeFrag, TREE_VERT, WATER_PARS } from "../far/shader";
+import { DITHER, FRONT_PARS, HAZE_PARS, HIGH_PARS, LAND_FRAG, LAND_PARS, ROOF_PARS, SKY_PARS, SQUEEZE, treeFrag, TREE_VERT, WATER_PARS } from "../far/shader";
 import { after, LIT, swap, worldVariant } from "../far/material";
 import { PARS, type Shader } from "../shaders/common";
 
@@ -27,7 +28,12 @@ export interface FarApi {
   /** 1 while the city is seen from above */
   above: number;
 }
-const R_FINE = { low: 1200, standard: 1700, high: 2300, film: 3200 }, STEPS = { low: 0, standard: 8, high: 11, film: 12 }, BAND = 180;
+const R_FINE = { low: 1200, standard: 1700, high: 2300, film: 3200 }, STEPS = { low: 0, standard: 9, high: 12, film: 13 }, BAND = 180;
+/** from above there is no street to draw, so the near blocks may reach farther */
+const R_MAP = { low: 2200, standard: 4000, high: 6000, film: 8000 };
+/** places in the world material (shaders/world.ts) where the distance adds its own */
+const GOODS = "/** goods on boards;", LAYER = "int layer = int(wMat.x + 0.5);";
+const AIR = "gl_FragColor.rgb = rideAir(max(gl_FragColor.rgb, vec3(0.0)), vRideW);";
 
 export const createFar: ModuleFactory = (ctx) => {
   const { scene, world, camera, renderer } = ctx, light = ctx.light as LightCore;
@@ -46,20 +52,36 @@ export const createFar: ModuleFactory = (ctx) => {
   const more = (f: (s: Shader) => void) => (s: Shader) => { Object.assign(s.uniforms, U, skyU()); f(s); };
 
   /* ---------- buildings ---------- */
+  // flat roofs, on the streets' own houses too, so that near and far agree; the far ones put a row's lots in place of `lot`
+  after(ctx.worldMaterial as THREE.MeshStandardMaterial, "roofs", (s) => {
+    s.fragmentShader = swap(swap(s.fragmentShader, GOODS, `${ROOF_PARS}\n${GOODS}`), LAYER, `${LAYER}\n    if (layer == ${MAT.roofTar} && flatG && kind == 0 && rnd > 0.5) { float lot = rnd; alb = farRoof(tex, lot, uv, px, ro); }`);
+  });
   const wallMat = (fine: boolean) => worldVariant(ctx, fine ? "far-fine" : "far-coarse", more((s) => {
-      s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>\nattribute vec2 tile;\nuniform sampler2D farMask;\nflat varying vec2 vFar;`);
+      s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>\nattribute vec2 tile;\nuniform sampler2D farMask;\nflat varying vec3 vFar;`);
       const end = s.vertexShader.lastIndexOf("}");
       s.vertexShader = `${s.vertexShader.slice(0, end)}
-        vFar = vec2(1.0, tile.y * 0.1);
-        if (tile.x > 0.5) { int i = int(tile.x) - 1; vFar.x = texelFetch(farMask, ivec2(i % ${NU}, i / ${NU}), 0).r; }
+        vFar = vec3(1.0, tile.y * 0.1, 0.0);
+        float id = tile.x < -0.5 ? -1.0 - tile.x : tile.x; vFar.z = float(tile.x < -0.5);
+        if (id > 0.5) { int i = int(id) - 1; vFar.x = texelFetch(farMask, ivec2(i % ${NU}, i / ${NU}), 0).r; }
         ${SQUEEZE}
         if (vFar.x < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n}`;
-      s.fragmentShader = swap(s.fragmentShader, LIT, `${LIT}\nflat varying vec2 vFar;\nuniform vec2 farRing;\n${pars}`);
+      s.fragmentShader = swap(s.fragmentShader, LIT, `${LIT}\nflat varying vec3 vFar;\nuniform vec2 farRing;\nuniform vec4 farSeason;\n${pars}\n${SKY_PARS}\n${HAZE_PARS}`);
+      s.fragmentShader = swap(s.fragmentShader, GOODS, `${FRONT_PARS}\n${GOODS}`);
+      s.fragmentShader = swap(s.fragmentShader, "vec3 tint = wCol.rgb;", `vec3 tint = wCol.rgb; if (kind == 5 && vFar.z < 0.5) tint = farFront(tint, floor(uv.x / (wF.x * 3.0)) * 1.7 + rnd * 3.3);`);
+      s.fragmentShader = swap(s.fragmentShader, "float lot = rnd;", "vec2 plot = floor(uv / vec2(7.7, 15.0) + 0.001); float lot = vFar.z > 0.5 ? rnd : rnd + plot.x * 1.31 + plot.y * 5.7;");
+      s.fragmentShader = swap(s.fragmentShader, "diffuseColor.rgb = alb;", `{
+        float over = vRideW.y - vFar.y; vec2 out2 = Nw.y > 0.6 ? vec2(0.0) : vec2(Nw.x, -Nw.z) * 6.0;
+        ao *= farSteps < 1.0 ? mix(0.6, 1.0, clamp(over * 0.1, 0.0, 1.0)) : farSkyOpen(vec2(vRideW.x, -vRideW.z) + out2, over);
+      }
+      if (Nw.y < 0.6) alb = max(vec3(0.0), mix(vec3(dot(alb, vec3(0.3, 0.6, 0.1))), alb, 1.0 + 0.22 * farSeason.w));
+      em *= mix(1.0, 0.45 + 1.45 * rideNight.x, farSeason.w);
+      diffuseColor.rgb = alb;`);
+      s.fragmentShader = swap(s.fragmentShader, AIR, `${AIR} gl_FragColor.rgb = farHaze(gl_FragColor.rgb, vRideW);`);
       s.fragmentShader = swap(s.fragmentShader, "#include <map_fragment>", `#include <map_fragment>\n{
         float dt = farDither(), ring = smoothstep(farRing.x - ${BAND}.0, farRing.x, distance(vRideW, cameraPosition) + 1e-3);
         if (vFar.x <= dt || ${fine ? "ring > dt" : "ring <= dt"}) discard;
       }`);
-      s.fragmentShader = swap(s.fragmentShader, SHADE, `if (rideNL > 0.0) rideShade = farSun(vRideW + rideN * 5.0, vRideW.y - vFar.y, farDither()) * rideSunShadow(`);
+      s.fragmentShader = swap(s.fragmentShader, SHADE, `if (rideNL > 0.0) rideShade = farSun(vRideW + rideN * 5.0, vRideW.y - vFar.y) * rideSunShadow(`);
   }), { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
   let fineMat: THREE.Material | null = null, coarse: THREE.BatchedMesh | null = null;
   const spots: Array<{ id: number; x: number; y: number; on: boolean }> = [];
@@ -84,7 +106,8 @@ export const createFar: ModuleFactory = (ctx) => {
     return after(m, "far-land", more((s) => {
       const end = s.vertexShader.lastIndexOf("}");
       s.vertexShader = `${s.vertexShader.slice(0, end)}${SQUEEZE}\n}`;
-      let q = swap(s.fragmentShader, LIT, `${LIT}\n${pars}\n${SKY_PARS}\n${WATER_PARS}\n${LAND_PARS}`);
+      let q = swap(s.fragmentShader, LIT, `${LIT}\n${pars}\n${SKY_PARS}\n${HAZE_PARS}\n${WATER_PARS}\n${LAND_PARS}`);
+      q = swap(q, AIR, `${AIR} gl_FragColor.rgb = farHaze(gl_FragColor.rgb, vRideW);`);
       q = swap(q, "#include <normal_fragment_maps>", LAND_FRAG);
       q = swap(q, SHADE, "if (rideNL > 0.0) rideShade = farOpen * rideSunShadow(");
       s.fragmentShader = swap(q, "#include <opaque_fragment>", "if (farWet > 0.01) outgoingLight = mix(outgoingLight, farWater(vRideW, step(8.0, vRideW.y), farOpen), farWet);\n#include <opaque_fragment>");
@@ -95,7 +118,7 @@ export const createFar: ModuleFactory = (ctx) => {
   const ponds = new Map<string, THREE.Mesh>();
   const pond = () => (pondMat ??= after(light.setup(new THREE.MeshBasicMaterial({ name: "near-water" })), "near-water", more((s) => {
     const q = swap(s.fragmentShader, LIT, `${LIT}\n${pars}\n${SKY_PARS}\n${WATER_PARS}`);
-    s.fragmentShader = swap(q, "#include <opaque_fragment>", "outgoingLight = farWater(vRideW, step(8.0, vRideW.y), farSun(vRideW, 0.0, farDither()));\n#include <opaque_fragment>");
+    s.fragmentShader = swap(q, "#include <opaque_fragment>", "outgoingLight = farWater(vRideW, step(8.0, vRideW.y), farSun(vRideW, 0.0));\n#include <opaque_fragment>");
   })));
 
   /* ---------- lights by night ---------- */
@@ -214,7 +237,7 @@ export const createFar: ModuleFactory = (ctx) => {
     if (moved || !settled) { mask.needsUpdate = true; settled = true; }
   };
   const rings = (dt: number) => {
-    const R = R_FINE[ctx.q.level], p = camera.position;
+    const lv = ctx.q.level, R = R_FINE[lv] + (R_MAP[lv] - R_FINE[lv]) * self.above, p = camera.position;
     let limit = R, next: Fine | null = null, nd = Infinity;
     for (const f of fines) {
       const dx = Math.max(f.u * CHUNK - p.x, 0, p.x - (f.u + 1) * CHUNK), dy = Math.max(f.w * CHUNK + p.z, 0, -p.z - (f.w + 1) * CHUNK), up = Math.max(0, p.y - 260), d = Math.hypot(dx, dy, up);
@@ -233,6 +256,16 @@ export const createFar: ModuleFactory = (ctx) => {
     if (s !== dressed) { dressed = s; paint(); }
     U.farSeason.value.set(+(s === "summer"), +(s === "autumn"), +(s === "winter"), self.above);
     U.farSteps.value = U.farHigh.value === blank ? 0 : STEPS[ctx.q.level];
+  };
+  /** over the roofs there are no walls to send light back: less from the sky, a stronger sun, a longer exposure, so sun and shade part */
+  const amb = light.uniforms.rideSH.value as THREE.Vector3[], had = amb.map(() => new THREE.Vector3()), gave = amb.map(() => new THREE.Vector3(NaN)), sunHad = new THREE.Color(), sunGave = new THREE.Color(NaN), open = { had: 1, gave: NaN };
+  const grade = () => {
+    const day = 1 - (light.uniforms.rideNight.value as THREE.Vector4).x, up = self.above * day, less = 1 - 0.46 * up, more = 1 + 0.18 * up, sun = (scene.getObjectByName("sun0") as THREE.DirectionalLight).color;
+    amb.forEach((v, i) => { if (!v.equals(gave[i])) had[i].copy(v); v.copy(had[i]).multiplyScalar(less); gave[i].copy(v); });
+    if (!sun.equals(sunGave)) sunHad.copy(sun);
+    sunGave.copy(sun.copy(sunHad).multiplyScalar(1 + 0.6 * up));
+    if (light.exposure !== open.gave) open.had = light.exposure;
+    light.exposure = open.gave = open.had * more;
   };
   const shift = new THREE.Vector4();
   const mine = new THREE.Vector4(-1, 0, 0, 0);
@@ -258,6 +291,7 @@ export const createFar: ModuleFactory = (ctx) => {
       const f = light.uniforms.rideFogB.value as THREE.Vector4;
       if (!f.equals(mine)) shift.copy(f);
       f.set(shift.x * self.haze, shift.y * self.haze, shift.z * self.haze, shift.w); mine.copy(f);
+      grade();
     },
     retune,
     dispose() {

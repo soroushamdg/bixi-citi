@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { project } from "@/lib/geo";
 import type { RideIndex, StreetGraphFile } from "@/lib/ride/format";
+import { START } from "@/lib/ride/home";
 import { decodeRideTerrain } from "@/lib/ride/terrain";
 import { rideUI, type RideUI } from "@/lib/ride/store";
 import { mulberry } from "./build";
@@ -29,8 +30,6 @@ function createBus(): Bus {
   };
 }
 
-/** where the ride begins: rue Rachel at Saint-Denis, on the Plateau */
-export const START = { lat: 45.52185, lon: -73.57817, heading: 58 };
 export interface StartAt { lat: number; lon: number; heading?: number }
 export interface GameOptions { at?: StartAt; /** module names to leave out (dev) */ skip?: string[]; /** no loop: frames come from step() (dev, capture) */ manual?: boolean }
 
@@ -50,7 +49,7 @@ export async function createRide(canvas: HTMLCanvasElement, opts: GameOptions = 
   renderer.info.autoReset = false;
 
   const [index, terrain, graphFile] = await Promise.all([
-    fetch("/ride/index.json").then((r) => r.json() as Promise<RideIndex>),
+    fetch("/ride/index.json").then((r) => { if (!r.ok) throw new Error(`index: HTTP ${r.status}`); return r.json() as Promise<RideIndex>; }),
     fetchGz("/ride/terrain.bin.gz").then(decodeRideTerrain),
     fetchGz("/ride/graph.json.gz").then((b) => JSON.parse(new TextDecoder().decode(b)) as StreetGraphFile),
   ]);
@@ -84,7 +83,8 @@ export async function createRide(canvas: HTMLCanvasElement, opts: GameOptions = 
 
   const light = createLight(ctx);
   ctx.light = light;
-  const mat = await createWorldMaterial(ctx, (p) => say(0.12 + p * 0.2));
+  // nobody holds a ride that failed to start, so its workers have to go here
+  const mat = await createWorldMaterial(ctx, (p) => say(0.12 + p * 0.2)).catch((e) => { world.dispose(); throw e; });
   ctx.worldMaterial = mat;
   for (const [name, make] of MODULES) {
     if (opts.skip?.includes(name)) continue;
@@ -132,10 +132,14 @@ export async function createRide(canvas: HTMLCanvasElement, opts: GameOptions = 
   player.teleport(player.pos.x, player.pos.z, player.heading);
 
   /* clock */
+  const wall = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Montreal", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+  let live = 0, liveAt = -Infinity;
+  /** Montréal's minute of the day, asked once a second */
   const montreal = () => {
-    const p = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Montreal", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
-    const v = (t: string) => +(p.find((x) => x.type === t)?.value ?? 0);
-    return v("hour") * 60 + v("minute") + v("second") / 60;
+    if (clock.real - liveAt < 1) return live;
+    liveAt = clock.real;
+    const p = wall.formatToParts(new Date()), v = (t: string) => +(p.find((x) => x.type === t)?.value ?? 0);
+    return (live = v("hour") * 60 + v("minute") + v("second") / 60);
   };
   let fpsT = 0, fpsN = 0, prevSettings = st().settings;
 

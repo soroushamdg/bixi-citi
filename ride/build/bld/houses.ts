@@ -289,6 +289,23 @@ export function houseBack(s: Site, f: Face, w: Wall): void {
       f.m.style(MAT.metalPaint, [120, 122, 124]); f.box(z - 0.35, z - 0.3, g, p.h - 0.6, 0, 0.05, "flr"); f.box(z - 0.47, z - 0.2, g + 1.3, g + 1.75, 0, 0.14, "fblrt");
     });
   }
+  /* nobody planned these walls: tin over the upper floors, whitewash, stucco on the ground floor, units and pipes where they were needed */
+  const own = b.rng((p.g.i ^ 0x5bd1e995) | 0), dress = own(), skin: Sty = pick<Sty>([
+    { mat: MAT.metalSheet, rgb: [206, 206, 200] }, { mat: MAT.panel, rgb: [204, 198, 184] }, { mat: MAT.woodPaint, rgb: [150, 160, 158] }, { mat: MAT.brickPainted, rgb: [214, 208, 196] },
+    { mat: MAT.stucco, rgb: [196, 186, 168] }, { mat: MAT.brickPainted, rgb: [142, 88, 78] }, { mat: MAT.metalSheet, rgb: [128, 136, 138] },
+  ], own());
+  rows.forEach((q, i) => { if (dress < 0.24 ? i > 0 : dress < 0.38 ? i === n - 1 && n > 1 : dress < 0.52 ? true : dress < 0.62 && i === 0) q.sty = skin; });
+  after.push(() => {
+    const g = f.fine, low = Math.max(w.g0, w.g1);
+    if (L > 3) { const x = own() < 0.5 ? 0.16 : L - 0.26; g.m.style(MAT.metalPaint, own() < 0.5 ? [88, 90, 90] : [186, 184, 176]); g.box(x, x + 0.1, low, p.h - 0.35, 0.01, 0.11, "flr", 1, 0.7); }
+    for (const [i, q] of rows.entries()) for (const o of q.o) {
+      const at = own();
+      if (o.t !== "win") { if (at < 0.5) { g.m.style(MAT.metalPaint, [44, 45, 46]).shade(0.9); g.box(o.l1 + 0.14, o.l1 + 0.26, o.y1 - 0.45, o.y1 - 0.24, 0, 0.12, "fblrt"); } }
+      else if (at < 0.13 && o.y0 > low + 1.2) { // window unit
+        const c = (o.l0 + o.l1) / 2; g.m.style(MAT.metalPaint, [206, 204, 196]); g.box(c - 0.27, c + 0.27, o.y0 + 0.02, o.y0 + 0.38, -0.1, 0.26, "fblrt"); g.m.style(MAT.metalPaint, [96, 97, 96]); g.rect(c - 0.23, c + 0.23, o.y0 + 0.07, o.y0 + 0.33, 0.263);
+      } else if (at < 0.24 && i) { g.m.style(MAT.metalPaint, [150, 150, 146]); g.box(o.l1 + 0.2, o.l1 + 0.34, o.y0 - 0.35, o.y0 - 0.21, 0, 0.09, "fblrt"); } // dryer vent
+    }
+  });
   foundation(k, f, look.base, w.g0, w.g1, y[0]);
   wall(k, f, look.back, 0, L, rows);
   after.forEach((q) => q());

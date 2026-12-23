@@ -191,7 +191,7 @@ export class Poser {
       this.v6.copy(wrist);
       // seen from behind the bars the sleeves must come in from the corners: shoulders move down and out (nobody sees them)
       const sh = this.bones[h.arm.a].position.copy(this.rest[h.arm.a]).sub(this.rest[h.clav]);
-      if (p.first && noH < 0.5) sh.add(this.v1.set(h.side * 0.115, -0.21, 0.06).applyQuaternion(this.q2.copy(this.wq[h.clav]).invert()));
+      if (p.first && noH < 0.5) sh.add(this.v1.set(h.side * 0.1, -0.27, 0.13).applyQuaternion(this.q2.copy(this.wq[h.clav]).invert()));
       this.reach(h.arm, this.v6, pole, -1);
       // share the hand's roll along the forearm
       const fq = this.wq[h.arm.b], rel = this.q2.copy(fq).invert().multiply(hq), ax = h.foreAxis, w = rel.w, k = rel.x * ax.x + rel.y * ax.y + rel.z * ax.z;

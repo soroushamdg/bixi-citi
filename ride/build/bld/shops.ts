@@ -9,10 +9,11 @@ import type { Kit } from "./wall";
 /** board, letters: sober shopkeepers' colours, several per kind of trade */
 const DARK: Array<[RGB, RGB]> = [[[28, 30, 32], [240, 236, 226]], [[24, 48, 40], [232, 214, 160]], [[92, 24, 28], [244, 236, 220]], [[22, 38, 66], [240, 238, 230]], [[62, 42, 30], [238, 222, 190]]];
 const LIGHT: Array<[RGB, RGB]> = [[[236, 232, 222], [34, 34, 36]], [[226, 220, 204], [96, 28, 28]], [[214, 226, 222], [24, 62, 66]], [[240, 238, 232], [22, 62, 112]]];
-const BRIGHT: Array<[RGB, RGB]> = [[[222, 170, 36], [34, 30, 26]], [[186, 40, 34], [252, 246, 232]], [[24, 104, 72], [250, 246, 232]], [[30, 92, 150], [252, 250, 240]], [[212, 98, 38], [252, 246, 236]], [[118, 44, 96], [250, 240, 232]]];
+const BRIGHT: Array<[RGB, RGB]> = [[[206, 164, 62], [34, 30, 26]], [[158, 38, 34], [252, 246, 232]], [[24, 104, 72], [250, 246, 232]], [[30, 92, 150], [252, 250, 240]], [[176, 82, 40], [252, 246, 236]], [[70, 48, 78], [250, 240, 232]]];
 const BRIGHT_TRADES = new Set<Trade>(["depanneur", "grocery", "fastfood", "pharmacy", "icecream", "laundry", "electronics", "fish", "toys", "hardware"]);
 const AWNING: Array<[RGB, RGB]> = [[[36, 84, 62], [236, 232, 218]], [[148, 32, 32], [238, 232, 218]], [[32, 52, 92], [236, 234, 226]], [[40, 42, 44], [40, 42, 44]], [[196, 152, 60], [240, 234, 214]], [[92, 32, 36], [92, 32, 36]], [[36, 84, 62], [36, 84, 62]]];
 const AWNING_TRADES = new Set<Trade>(["cafe", "restaurant", "bakery", "bagel", "grocery", "florist", "butcher", "cheese", "fish", "icecream", "depanneur", "books"]);
+const LATE = new Set<Trade>(["cafe", "restaurant", "bar", "depanneur", "grocery", "pharmacy", "fastfood", "icecream", "hotel", "theatre", "bagel"]);
 const TERRACE_TRADES = new Set<Trade>(["cafe", "restaurant", "bar", "icecream", "bakery"]);
 /** lettering style in the sign atlas (ride/modules/signs.ts) by trade */
 const LETTERS: Partial<Record<Trade, number[]>> = {
@@ -92,6 +93,8 @@ export function shopfront(b: BuildCtx, k: Kit, wf: Face, s: Shop, l0: number, l1
     k.sign(f, c - cw / 2, floor + 1.25, -IN + 0.045, cw, cw * 0.42, 2, 0, 0, [250, 246, 238], [206, 78, 26], 0);
     return;
   }
+  // what the window throws on the pavement: only trades that keep evening hours, light.ts knows no closing time
+  if (LATE.has(trade)) for (let i = 0, n = w > 7 ? 2 : 1; i < n; i++) { const l = l0 + ((i + 0.5) * w) / n; b.lamp(f.X(l, 0.9), f.base + floor + 1.9, f.Z(l, 0.9), [0.34, 0.24, 0.14], 5.5); }
   /* awning */
   const canopy = AWNING_TRADES.has(trade) ? rnd() < 0.62 : rnd() < 0.16;
   if (canopy) {

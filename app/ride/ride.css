@@ -289,6 +289,8 @@
 
 /* ---------- small screens ---------- */
 @media (max-width:1100px){.rd-say{max-width:calc(100% - 600px)}}
+/* between the map and the speed */
+@media (min-width:761px) and (max-width:1020px){.rd-app:not([data-input=touch]) .rd-prompt{width:max-content;max-width:calc(100% - 556px);white-space:normal}}
 @media (max-width:760px){
   .rd{--sl:max(16px,env(safe-area-inset-left));--sr:max(16px,env(safe-area-inset-right));--st:max(16px,env(safe-area-inset-top))}
   .rd-open::before{background:linear-gradient(0deg,var(--bg) 0,rgba(20,23,29,.95) 46%,rgba(20,23,29,0) 72%)}
@@ -343,6 +345,8 @@
   .rd-app[data-input=touch] .rd-say{left:calc(var(--sl) + 328px);bottom:calc(var(--sb) + 10px);max-width:236px}
   .rd-app[data-input=touch] .rd-hud:has(.rd-trip) .rd-notes{top:var(--st);left:calc(50% + 156px);width:calc(100% - 552px)}
   .rd-map-side{max-height:calc(100% - var(--st) - 60px);width:290px}
+  /* beside the list, never on it */
+  .rd-map-hint{left:auto;right:var(--sr);transform:none;max-width:calc(100% - var(--sl) - var(--sr) - 306px);font-size:13.5px}
   .rd-photo-bar{padding:8px 16px;grid-template-columns:minmax(0,1fr) auto 190px;gap:18px}
   .rd-photo-set{grid-column:auto}
   .rd-photo-act p{display:none}

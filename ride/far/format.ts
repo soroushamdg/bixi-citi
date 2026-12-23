@@ -17,8 +17,8 @@ import { RIDE_TILES } from "@/lib/ride/geo";
 export interface Rect { x0: number; y0: number; w: number; h: number; m: number }
 export const NEAR: Rect = { x0: -5000, y0: -6000, w: 12000, h: 12000, m: 5 };
 export const WIDE: Rect = { x0: -30800, y0: -16000, w: 43600, h: 37500, m: 20 };
-/** building heights as a picture: NEAR's square at 8 m a pixel, k metres a step */
-export const HIGH = { x0: NEAR.x0, y0: NEAR.y0, w: NEAR.w, m: 8, k: 0.8 };
+/** building heights as a picture: NEAR's square at 5 m a pixel, k metres a step */
+export const HIGH = { x0: NEAR.x0, y0: NEAR.y0, w: NEAR.w, m: 5, k: 0.8 };
 /** side of a chunk: the unit of culling */
 export const CHUNK = 1200;
 export const NU = RIDE_TILES.u1 - RIDE_TILES.u0, NW = RIDE_TILES.w1 - RIDE_TILES.w0;
@@ -26,6 +26,8 @@ export const NU = RIDE_TILES.u1 - RIDE_TILES.u0, NW = RIDE_TILES.w1 - RIDE_TILES
 export const maskOf = (u: number, w: number) => (u < RIDE_TILES.u0 || w < RIDE_TILES.w0 || u >= RIDE_TILES.u1 || w >= RIDE_TILES.w1 ? 0 : (w - RIDE_TILES.w0) * NU + (u - RIDE_TILES.u0) + 1);
 
 export const ROOF = { tar: 0, white: 1, metal: 2, slate: 3, church: 4 } as const;
+/** added to the roof: this outline is one building, not a row run together */
+export const LONE = 8;
 export interface Prism {
   /** outline, counter-clockwise, x east, y north, not closed */
   r: number[];

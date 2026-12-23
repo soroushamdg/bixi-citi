@@ -55,6 +55,7 @@ void rideLamps(highp vec3 w, out vec3 col, out vec3 dir, out vec3 soft) {
   dir = normalize(vec3(o.x, h, o.y) + vec3(0.0, 1e-3, 0.0));
   // a street lamp shines down; low sources (headlights) shine all round
   float down = mix(1.0, smoothstep(-0.12, 0.35, dir.y), smoothstep(4.0, 14.0, g));
+  edge *= rideNight.y;
   col = A.rgb * (edge * r * down);
   soft = A.rgb * (edge * 0.1);
 }

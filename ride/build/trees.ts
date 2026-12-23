@@ -22,6 +22,11 @@ const T = RIDE_TILE, UP = new Set<number>([SURF.none, SURF.sidewalk, SURF.island
 const WILD: Array<[number, TreeKind]> = [[0.42, TREE.maple], [0.66, TREE.oak], [0.75, TREE.ash], [0.84, TREE.linden], [0.92, TREE.birch], [0.96, TREE.elm], [1, TREE.spruce]];
 const YARD: Array<[number, TreeKind]> = [[0.24, TREE.maple], [0.4, TREE.crabapple], [0.56, TREE.lilac], [0.7, TREE.other], [0.8, TREE.elm], [0.88, TREE.spruce], [1, TREE.ash]];
 const draw = (l: Array<[number, TreeKind]>, u: number) => l.find(([p]) => u <= p)![1];
+/** the lookout and the path behind it, where the park keeps the view of downtown open: x east, y north, eye level */
+const VIEWS = [[-148, -1261, 190], [-182, -1190, 200]] as const;
+/** true when a tree with its top at `top` would stand in front of the skyline: east to south of a lookout, above a line 7° down */
+const blocks = (x: number, y: number, top: number) => VIEWS.some(([vx, vy, eye]) => { const d = Math.hypot(x - vx, y - vy), a = Math.atan2(x - vx, y - vy); return d < 260 && a > 0.95 && a < 3.25 && top > eye - d * 0.12; });
+const tall = (k: number, dbh: number) => SPECIES[k].h * Math.min(1.1, Math.max(0.35, (dbh / SPECIES[k].dbh) ** 0.6));
 const evergreen = (k: number) => k === TREE.spruce || k === TREE.pine;
 
 export const trees: Builder = (b) => {
@@ -47,7 +52,10 @@ export const trees: Builder = (b) => {
   };
   for (const [k, cx, cy, d] of t.tree) {
     const x = cx / 100, y = cy / 100;
-    plant(k, x, y, d || Math.round(SPECIES[k].dbh * (0.35 + R() * 0.4)), R(), 0);
+    const dbh = d || Math.round(SPECIES[k].dbh * (0.35 + R() * 0.4)), seed = R();
+    // in the wood the data's own trees are inferred too: no inventory counts them
+    if (b.surfAt(x, y) === SURF.wood && blocks(x + t.u * T, y + t.w * T, h(x, y) + tall(k, dbh))) continue;
+    plant(k, x, y, dbh, seed, 0);
   }
   const free = (x: number, y: number, r: number) => {
     for (let j = Math.floor((y - r) / 2); j <= (y + r) / 2; j++) for (let i = Math.floor((x - r) / 2); i <= (x + r) / 2; i++) if (i >= 0 && j >= 0 && i < 100 && j < 100 && taken[j * 100 + i]) return false;
@@ -59,8 +67,9 @@ export const trees: Builder = (b) => {
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const x = (i + 0.12 + R() * 0.76) * S, y = (j + 0.12 + R() * 0.76) * S, u = R(), v = R(), w = R();
       if (b.surfAt(x, y) !== SURF.wood || b.surfAt(x + 1.4, y) !== SURF.wood || b.surfAt(x - 1.4, y) !== SURF.wood || b.surfAt(x, y + 1.4) !== SURF.wood || b.surfAt(x, y - 1.4) !== SURF.wood || built(x, y, 2) || !free(x, y, 2)) continue;
-      const k = draw(WILD, u);
-      plant(k, x, y, SPECIES[k].dbh * (0.28 + 0.75 * v * v), w, 1);
+      const k = draw(WILD, u), dbh = SPECIES[k].dbh * (0.28 + 0.75 * v * v);
+      if (blocks(x + t.u * T, y + t.w * T, h(x, y) + tall(k, dbh))) continue;
+      plant(k, x, y, dbh, w, 1);
       if (!b.lod && v < 0.3) { const X = x + 2 + w, Y = y + 1.5; if (b.surfAt(X, Y) === SURF.wood) b.inst("mini", X, h(X, Y) + lift(X, Y), -Y, w * 6, 0.7 + v * 2, MINI.sapling, v * 3.3); }
     }
   }
@@ -89,7 +98,7 @@ export const trees: Builder = (b) => {
       if (L < 3) continue;
       const nx = ey / L, ny = -ex / L, face = Math.atan2(nx, ny);
       const at = (s: number, d: number): [number, number] => [ax + (ex / L) * s + nx * d, ay + (ey / L) * s + ny * d];
-      if (ivy) { const s = S() < 0.5 ? 1.5 : L - 1.5, [x, y] = at(s, 0.02); if (x > 0 && y > 0 && x < T && y < T) b.inst("mini", x, h(x, y) + KERB, -y, face, 0.9 + S() * 0.4, MINI.ivy, S()); }
+      if (ivy) { const s = S() < 0.5 ? 1.2 : L - 1.2, [x, y] = at(s, 0.02); if (x > 0 && y > 0 && x < T && y < T) b.inst("mini", x, h(x, y) + KERB, -y, face + Math.PI, 0.65 + S() * 0.25, MINI.ivy, S()); }
       if (back < 130 || q.sh?.length) continue;
       const kind = S(), d = Math.min(back / 100 - 0.45, 6);
       for (let s = 0.8 + S(); s < L - 0.7; s += 1.1 + S() * 1.5) {

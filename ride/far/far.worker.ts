@@ -21,7 +21,9 @@ export type FarReply =
 export type FarAsk = { base: string } | { u: number; w: number };
 
 const gz = async (url: string) => {
-  const r = await fetch(url);
+  let r = await fetch(url).catch(() => null);
+  // a dropped connection comes back: once more, a little later
+  if (!r?.ok) { await new Promise((ok) => setTimeout(ok, 2000)); r = await fetch(url); }
   if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
   const buf = await r.arrayBuffer(), b = new Uint8Array(buf);
   return b[0] === 0x1f && b[1] === 0x8b ? new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer() : buf;
@@ -58,14 +60,18 @@ function high(sets: Iterable<Prism>[]) {
 }
 const all = function* (l: Iterable<CityChunk>) { for (const c of l) yield* c.list; };
 
-self.onmessage = async ({ data }: MessageEvent<FarAsk>) => {
+self.onmessage = ({ data }: MessageEvent<FarAsk>) => {
   if ("u" in data) {
     const c = fine.get(`${data.u},${data.w}`);
     if (c) { const m = { u: c.u, w: c.w, ...buildChunk(c.list, true) }; post({ kind: "fine", chunk: m }, parts(m)); }
     return;
   }
-  const file = (n: string) => gz(`${data.base}/ride/far/${n}`);
-  const near = file("city.bin.gz"), lamps = file("lamps.bin.gz"), bridges = fetch(`${data.base}/ride/far/bridges.json`), terrain = gz(`${data.base}/ride/terrain.bin.gz`);
+  // thrown outside the promise it reaches the page as an error event
+  load(data.base).catch((e) => setTimeout(() => { throw e; }));
+};
+async function load(base: string) {
+  const file = (n: string) => gz(`${base}/ride/far/${n}`);
+  const near = file("city.bin.gz"), lamps = file("lamps.bin.gz"), bridges = file("bridges.json"), terrain = gz(`${base}/ride/terrain.bin.gz`);
   land(await file("land.bin.gz"));
   const coarse = decodeCity(await file("city-far.bin.gz"));
   const nearBuf = decodeCity(await near);
@@ -77,6 +83,6 @@ self.onmessage = async ({ data }: MessageEvent<FarAsk>) => {
   high([all(nearBuf), all(coarse)]);
   const l = new Int16Array(await lamps);
   post({ kind: "lamps", position: l }, [l]);
-  const t = decodeRideTerrain(await terrain), b = buildBridges(await (await bridges).json() as FarBridge[], (x, z) => heightAt(t, x, -z), t.water);
+  const t = decodeRideTerrain(await terrain), b = buildBridges(JSON.parse(new TextDecoder().decode(await bridges)) as FarBridge[], (x, z) => heightAt(t, x, -z), t.water);
   post({ kind: "bridges", mesh: b.mesh, lights: b.lights }, [...Object.values(b.mesh) as ArrayBufferView[], b.lights]);
-};
+}

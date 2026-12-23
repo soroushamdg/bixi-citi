@@ -2,11 +2,11 @@
 /** Montréal drawn street by street, outwards from where the ride begins, as far as loading has come. */
 import { useEffect, useRef } from "react";
 import { GRID_BEARING, project } from "@/lib/geo";
+import { START } from "@/lib/ride/home";
 import { loadPlan, type Plan } from "@/lib/ride/plan";
 import { rideUI } from "@/lib/ride/store";
 
-/** where the ride begins on the Plateau: the same point as START in ride/core/game.ts, which would pull three.js in here */
-const [CX, CY] = project(45.52268, -73.57648);
+const [CX, CY] = project(START.lat, START.lon);
 /** as Montrealers draw it: "north" along Saint-Laurent points up */
 const TURN = ((360 - GRID_BEARING) * Math.PI) / 180, C = Math.cos(TURN), S = Math.sin(TURN);
 

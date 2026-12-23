@@ -38,8 +38,8 @@ export function Console(props: ConsoleProps) {
     });
     loadHistory().catch((e) => console.error("history", e));
     loadYearsIndex().catch((e) => console.error("years", e));
-    startLive();
-    return () => { stop(); unsub(); };
+    const stopLive = startLive();
+    return () => { stop(); unsub(); stopLive(); };
   }, []);
   return (
     <>

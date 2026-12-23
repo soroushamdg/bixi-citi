@@ -13,14 +13,13 @@ import type { PropsModule } from "./props";
 import type { Stations } from "./stations";
 import { Flow } from "../traffic/flow";
 import { Net } from "../traffic/net";
-import { EMPTY, fillRow, hash, layRow, type Row } from "../traffic/parked";
+import { EMPTY, fillRow, hash, layRow, MOVING, PARKED, type Row } from "../traffic/parked";
 import { Movers, Sim, type Car } from "../traffic/sim";
 import { tileKey, Tuner } from "../traffic/tune";
 
 export interface Traffic extends RideModule { net: Net; sim: Sim; movers: Movers; tuner: Tuner; /** drawn last frame */ drawn: Fleet["drawn"] }
 
 /** ids of moving bodies; people start elsewhere */
-const PARKED = 4_000_000, MOVING = 5_000_000;
 const DETAIL = { low: 14, standard: 21, high: 30, film: 55 }, REACH = { low: 90, standard: 135, high: 190, film: 260 };
 
 export const createTraffic: ModuleFactory = (ctx): Traffic => {
@@ -165,7 +164,7 @@ export const createTraffic: ModuleFactory = (ctx): Traffic => {
       const p = player.pos, m = sim.movers;
       const at = ctx.get<Stations>("stations")?.placed ?? 0;
       if (at !== placed) { placed = at; for (const q of rows.values()) clear(q.r); }
-      tune.work(fresh ? 60 : 1);
+      tune.work(fresh ? 60 : 1, p.x, p.z);
       if (fresh) {
         fresh = false;
         flow.fill(p.x, p.z, when(), most());

@@ -152,6 +152,8 @@ function lessons(ctx: RideCtx) {
     learn,
     tick(dt: number) {
       const mode = runtime.getState().input;
+      // held at a dock, or carried along on a real ride, the controls do nothing: no lessons there
+      if (!ctx.player.riding || ctx.get<{ sitting?: boolean }>("trips")?.sitting) { if (shown) { shown = null; rest = 1; rideUI.setState({ hint: null }); } return; }
       if (shown) {
         shownFor += dt;
         // a lesson leaves shortly after it is used, or gives up; giving up counts as told, except pedalling

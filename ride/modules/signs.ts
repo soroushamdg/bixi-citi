@@ -82,7 +82,7 @@ function ironMaterials(ctx: { light: { setup<T extends THREE.Material>(m: T): T 
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\n${PATTERN}`)
       .replace("#include <color_fragment>", `vec2 ir = iron();
         if (ir.x < 0.04) discard;
-        diffuseColor = vec4(pow(vColor.rgb, vec3(2.2)), ir.x);`)
+        diffuseColor = vec4(pow(max(vColor.rgb, vec3(0.0)), vec3(2.2)), ir.x);`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         { vec3 along = normalize(dFdx(vViewPosition) * dFdy(vIU.y) - dFdy(vViewPosition) * dFdx(vIU.y)); if (dot(along, along) > 0.5) normal = normalize(normal + along * ir.y * sign(dFdx(vIU.x) + 1e-9) * -1.0); }`);
   };

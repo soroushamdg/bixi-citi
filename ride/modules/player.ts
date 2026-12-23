@@ -9,9 +9,10 @@ import { SURF } from "@/lib/ride/format";
 import type { Hit, ModuleFactory, RideModule } from "../core/types";
 import { createBixi, type Bixi } from "../models/bixi";
 import { loadRider, type Rider } from "../models/rider";
-import { createTrack, leanFor, pace, steerFor, type SpeedProfile, type Track, type TrackPoint } from "../player/autopilot";
+import { createManners, createTrack, leanFor, pace, steerFor, type InTheWay, type SpeedProfile, type Track, type TrackPoint } from "../player/autopilot";
 import { createInput, input, type Look, type Press } from "../player/input";
 import { createPhysics, NO_CONTROLS, STEP, wrap, type Sim } from "../player/physics";
+import { isParked } from "../traffic/parked";
 import type { RiderPose } from "../player/pose";
 
 export { input };
@@ -87,7 +88,8 @@ export const createPlayer: ModuleFactory = (ctx) => {
   let locked = false, glide = 1, glideT = 0.5, freeAfter = false;
   const a = { x: 0, z: 0, h: 0 }, b = { x: 0, z: 0, h: 0 };
   /* riding by itself */
-  let auto: (Autopilot & { track: Track; m: number; v: number; o: AutopilotOptions; blocked: boolean; nudge: number }) | null = null;
+  let auto: (Autopilot & { track: Track; m: number; v: number; o: AutopilotOptions; manners: ReturnType<typeof createManners>; nudge: number }) | null = null;
+  const inWay: InTheWay[] = [];
   const tp: TrackPoint = { x: 0, z: 0, heading: 0, curve: 0 };
 
   const keep = () => { Object.assign(prev, phys.s); Object.assign(now, phys.s); };
@@ -97,10 +99,11 @@ export const createPlayer: ModuleFactory = (ctx) => {
   /** one step along the line: the same state as the physics, so everything downstream looks alike */
   const follow = (dt: number) => {
     const p = auto!, s = phys.s;
-    p.v = pace(p.v, p.paused || p.blocked ? 0 : Math.max(0.35, p.track.limit(p.m)), dt);
+    p.v = pace(p.v, p.paused || p.manners.blocked ? 0 : Math.max(0.35, p.track.limit(p.m)), dt);
     const v0 = s.v;
     p.m = Math.min(p.track.length, p.m + p.v * dt);
     p.track.at(p.m, tp);
+    tp.x += Math.cos(tp.heading) * p.manners.side; tp.z += Math.sin(tp.heading) * p.manners.side;
     // joins the line softly from wherever the bike was
     const k = 1 - Math.exp(-dt * (1.2 + p.v * 1.4));
     s.x += (tp.x - s.x) * k; s.z += (tp.z - s.z) * k;
@@ -112,7 +115,7 @@ export const createPlayer: ModuleFactory = (ctx) => {
     const ease = 1 - Math.exp(-dt * 6), still = p.v < 0.2;
     s.lean += (leanFor(p.v, tp.curve) - 0.115 * s.foot - s.lean) * ease; s.steer += (steerFor(tp.curve) * 1.15 - s.steer) * ease;
     s.foot += ((still ? 1 : 0) - s.foot) * ease; s.stand += (0 - s.stand) * ease; s.noHands += (0 - s.noHands) * ease;
-    const slow = p.v > p.track.limit(p.m + p.v) + 0.4 || p.blocked;
+    const slow = p.v > p.track.limit(p.m + p.v) + 0.4 || p.manners.blocked;
     s.brakeF += ((slow ? 0.35 : 0) - s.brakeF) * ease; s.brakeR = s.brakeF;
     s.cadence += ((slow || still ? 0 : Math.min(8.4, Math.max(3.2, (p.v / 4.4) * 2 * Math.PI))) - s.cadence) * ease;
     s.crank = (s.crank + s.cadence * dt) % (2 * Math.PI);
@@ -181,7 +184,7 @@ export const createPlayer: ModuleFactory = (ctx) => {
       if (locked) api.unlock();
       const from = Math.min(Math.max(0, o.from ?? 0), track.length - 0.5);
       const p = {
-        track, m: from, v: Math.max(0, phys.s.v), o, blocked: false, nudge: 0, paused: false,
+        track, m: from, v: Math.max(0, phys.s.v), o, manners: createManners(), nudge: 0, paused: false,
         get metres() { return p.m; }, length: track.length, get active(): boolean { return auto === p; },
         stop() { if (auto === p) endAuto("stopped"); },
       };
@@ -270,9 +273,15 @@ export const createPlayer: ModuleFactory = (ctx) => {
         close = world.collide(s0.x, s0.z, 1.1 + Math.abs(s0.v) * dt * 1.3, s0.y - 0.5).length > 0;
         if (auto) {
           const p: NonNullable<typeof auto> = auto, ahead = 1.4 + p.v * 0.9;
-          // someone crossing: wait
-          p.blocked = false;
-          for (let d = 1.3; d <= ahead + 0.6 && !p.blocked; d += 1.1) for (const h of world.collide(s0.x + Math.sin(s0.heading) * d, s0.z - Math.cos(s0.heading) * d, 0.4, s0.y + 0.3)) if (h.kind === "car" || h.kind === "person") p.blocked = true;
+          const rx = Math.cos(s0.heading), rz = Math.sin(s0.heading);
+          inWay.length = 0;
+          for (let d = 1.3; d <= ahead + 0.6; d += 1.1) for (const h of world.collide(s0.x + rz * d, s0.z - rx * d, 0.4, s0.y + 0.3)) {
+            if (h.kind !== "car" && h.kind !== "person") continue;
+            // straight behind something: past it on the left
+            const over = (h.nx * rx + h.nz * rz) * h.depth;
+            inWay.push({ still: h.kind === "car" && isParked(h.ref), push: Math.abs(over) < 0.03 ? -0.4 : over });
+          }
+          p.manners.read(inWay, dt);
           p.nudge = Math.abs(c.steer) > 0.3 || c.brake > 0.3 ? p.nudge + dt : 0;
           if (p.nudge > 0.15 && p.o.interrupt !== false) endAuto("rider");
         }

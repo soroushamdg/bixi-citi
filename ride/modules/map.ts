@@ -17,7 +17,9 @@ import type { CameraApi, View, ViewFn } from "./camera";
 import type { FarApi } from "./far";
 
 export interface MapModule extends MapApi { intro(): void }
-const D = Math.PI / 180, { clamp, lerp } = THREE.MathUtils, FOV = 50, MID = { low: 650, standard: 950, high: 1300, film: 1800 };
+/** share of the street's haze left up there */
+const HAZE = 0.07;
+const D = Math.PI / 180, { clamp, lerp } = THREE.MathUtils, FOV = 50, MID = { low: 350, standard: 520, high: 900, film: 1500 };
 
 export const createMap: ModuleFactory = (ctx) => {
   const { camera, canvas, world, player, clock, scene, q, light } = ctx, cam = () => ctx.get<CameraApi>("camera"), far = () => ctx.get<FarApi>("far");
@@ -55,19 +57,22 @@ export const createMap: ModuleFactory = (ctx) => {
     if (!wide || (mode === "up" && k < 0.7)) return;
     // from high up the distant city is as good and costs a quarter; lower, more of it comes from the streets' own tiles
     lofty = now.d > (lofty ? 1150 : 1350);
-    q.mid = lofty ? 150 : clamp(now.d * 0.75, mid, Math.max(mid, MID[q.level]));
+    q.mid = lofty ? -200 : clamp(now.d * 0.5, 320, MID[q.level]);
     // doors and stairs only when low over them
     q.near = now.d < 420 ? near : -100;
   };
   const spread = (on: boolean) => { if (on === wide) return; if (on) { near = q.near; mid = q.mid; wide = true; } else { wide = false; q.near = near; q.mid = mid; } };
-  const air = (height: number) => { const f = far(); if (f) { f.above = clamp((height - 60) / 120, 0, 1); f.haze = lerp(1, 0.5, clamp((height - 60) / 700, 0, 1)); } };
-  const down = () => { const f = far(); if (f) { f.haze = 1; f.above = 0; } };
+  /** a bike nobody can see from up there still costs its draws */
+  let hid = false;
+  const rider = (on: boolean) => { if (on !== hid) return; const o = scene.getObjectByName("player"); if (o) { o.visible = on; hid = !on; } };
+  const air = (height: number) => { const f = far(); if (f) { f.above = clamp((height - 60) / 120, 0, 1); f.haze = lerp(1, HAZE, clamp((height - 60) / 700, 0, 1)); } rider(height < 350); };
+  const down = () => { const f = far(); if (f) { f.haze = 1; f.above = 0; } rider(true); };
 
   /* ---------- flights ---------- */
   const view: ViewFn = (o, dt) => {
     const cut = calm.matches;
     if (mode === "up") {
-      k = cut ? 1 : Math.min(1, k + dt / 2.5);
+      k = cut ? 1 : Math.min(1, k + dt / 3);
       aerial(high);
       const t = ease(k), u = 1 - t, h = player.heading;
       bend.set(start.pos.x - Math.sin(h) * 80, start.pos.y + 90, start.pos.z + Math.cos(h) * 80);
@@ -77,16 +82,17 @@ export const createMap: ModuleFactory = (ctx) => {
     } else if (mode === "map") aerial(o);
     else if (mode === "down") {
       // wait in the air until the street below is built
-      k = cut ? (ready ? 1 : 0) : Math.min(1, k + (dt / 3.3) * (ready ? 1 : clamp((0.46 - k) * 5, 0, 1)));
+      k = cut ? (ready ? 1 : 0) : Math.min(1, k + (dt / 4) * (ready ? 1 : clamp((0.46 - k) * 5, 0, 1)));
       if (cut && !ready) { o.pos.copy(start.pos); o.quat.copy(start.quat); return; }
       saddle(low); glide(o, start, ease(k));
       if (k >= 1) land();
     } else if (mode === "intro") {
-      if (rideUI.getState().phase === "loading" || !ready) { now.yaw = aim.yaw += cut ? 0 : dt * 0.012; aerial(o); start.pos.copy(o.pos); start.quat.copy(o.quat); start.fov = o.fov; return; }
-      k = cut ? 1 : Math.min(1, k + dt / 3.8);
-      saddle(low); glide(o, start, ease(k));
-      if (k >= 1) { mode = "off"; down(); cam()?.release(0.25, view); }
-      return;
+      if (rideUI.getState().phase === "loading" || !ready) { now.yaw = aim.yaw += cut ? 0 : dt * 0.012; aerial(o); start.pos.copy(o.pos); start.quat.copy(o.quat); start.fov = o.fov; }
+      else {
+        k = cut ? 1 : Math.min(1, k + dt / 5);
+        saddle(low); glide(o, start, ease(k));
+        if (k >= 1) { mode = "off"; down(); cam()?.release(0.25, view); return; }
+      }
     }
     air(o.pos.y - world.groundY(o.pos.x, o.pos.z));
   };
@@ -98,15 +104,20 @@ export const createMap: ModuleFactory = (ctx) => {
     landed?.(); landed = null;
   };
   const keep = () => { start.pos.copy(camera.position); start.quat.copy(camera.quaternion); start.fov = camera.fov; k = 0; };
+  /** from over the river, south of the port: the mountain left, the towers before it, the water and its bridges right, the Plateau behind, sun from the side */
+  const hero = () => {
+    aim.yaw = 332 * D; aim.x = lerp(1450, player.pos.x, 0.08); aim.z = lerp(900, player.pos.z, 0.08); aim.d = 3000; aim.tilt = 14.5 * D;
+    fence(); Object.assign(now, aim);
+  };
   const rise = () => {
     spread(true);
-    // down the island: the towers ahead, the mountain on the right, the river on the left, the rider in the foreground
-    aim.yaw = 203 * D; aim.x = player.pos.x + Math.sin(aim.yaw) * 700; aim.z = player.pos.z - Math.cos(aim.yaw) * 700; aim.d = 1900; aim.tilt = 20 * D;
-    fence(); Object.assign(now, aim);
+    hero();
     keep(); mode = "up"; hands(true); show(true);
     cam()?.takeOver(view, 0);
   };
   const descend = (s: Spot | null) => {
+    // called off before the camera had left
+    if (mode === "off" && !s) { rideUI.setState({ phase: "ride", page: "none" }); return; }
     if (mode !== "map" && mode !== "up") return;
     spread(false); hands(false);
     ready = false; spot = s;
@@ -123,7 +134,7 @@ export const createMap: ModuleFactory = (ctx) => {
   /* ---------- hands ---------- */
   const fence = () => {
     aim.x = clamp(aim.x, RIDE_BOUNDS.x0 + 100, RIDE_BOUNDS.x1 - 100); aim.z = clamp(aim.z, -RIDE_BOUNDS.y1 + 100, -RIDE_BOUNDS.y0 - 100);
-    aim.d = clamp(aim.d, 170, 5200); aim.tilt = clamp(aim.tilt, 16 * D, 86 * D);
+    aim.d = clamp(aim.d, 170, 5200); aim.tilt = clamp(aim.tilt, 12 * D, 86 * D);
   };
   const ground = (px: number, py: number): boolean => {
     const r = canvas.getBoundingClientRect();
@@ -277,14 +288,16 @@ export const createMap: ModuleFactory = (ctx) => {
     close() { descend(null); },
     intro() {
       if (mode !== "off") return;
-      Object.assign(aim, { x: player.pos.x + Math.sin(player.heading) * 500, z: player.pos.z - Math.cos(player.heading) * 500, d: 1500, yaw: player.heading, tilt: 27 * D }); fence(); Object.assign(now, aim);
+      hero();
       k = 0; mode = "intro"; ready = true;
       cam()?.takeOver(view, 0);
-      const f = far(); if (f) { f.haze = 0.6; f.above = 1; }
+      const f = far(); if (f) { f.haze = HAZE; f.above = 1; }
     },
     update() {
       const p = rideUI.getState().phase;
       if (p !== phase) {
+        // the opening flight gives way, or its look and its hold on the camera would stay for good
+        if (mode === "intro" && (p === "map" || p === "photo")) { mode = "off"; down(); cam()?.release(0, view); }
         if (p === "map" && mode === "off") rise();
         // another screen took over in mid-air: hand everything back
         else if (phase === "map" && mode !== "off" && mode !== "intro") { spread(false); hands(false); show(false); mode = "off"; down(); cam()?.release(0, view); }

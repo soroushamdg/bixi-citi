@@ -67,7 +67,8 @@ void main() {
   }
   if (uMoon > 0.0) col += uMoon * vec3(0.03, 0.035, 0.045) * pow(max(md, 0.0), 220.0);
   float sd = dot(d, uSunTrue);
-  col += uSun * (smoothstep(0.999955, 0.99998, sd) * 28.0);
+  // a little glare round the disc: without bloom it would be a bare white dot
+  col += uSun * (smoothstep(0.999955, 0.99998, sd) * 28.0 + 0.16 * exp((sd - 1.0) * 1600.0) + 0.035 * exp((sd - 1.0) * 160.0));
 #endif
   // one flat layer of fair-weather cloud, lit from the sun's side
   if (d.y > 0.015) {
@@ -90,7 +91,7 @@ void main() {
   float tone = 0.7 + 0.6 * h21(vec2(floor(az * 2.0), 5.0));
   vec3 wall = uWall * tone * 0.62;
   wall *= 1.0 - 0.45 * step(0.35, fract(az * 9.0)) * step(0.4, fract(d.y * 16.0));
-  wall += rideNight.y * vec3(1.0, 0.66, 0.34) * (0.012 + 0.2 * step(0.62, h21(floor(vec2(az * 9.0, d.y * 16.0)))) * step(0.35, fract(az * 9.0)) * step(0.4, fract(d.y * 16.0)));
+  wall += rideNight.y * vec3(1.0, 0.66, 0.34) * (0.012 + 0.06 * step(0.62, h21(floor(vec2(az * 9.0, d.y * 16.0)))) * step(0.35, fract(az * 9.0)) * step(0.4, fract(d.y * 16.0)));
   col = mix(wall, col, smoothstep(top - 0.02, top + 0.02, d.y) );
   // near the horizon the ground is the foot of those fronts, parked cars, shade
   vec3 gr = mix(uWall * 0.4, uGround * 0.6, smoothstep(0.0, -0.5, d.y)) + rideNight.y * vec3(0.03, 0.021, 0.013);

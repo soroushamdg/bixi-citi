@@ -5,7 +5,7 @@ streets and sidewalks, real buildings with their real age and height, real shops
 species, real street lamps, real BIXI stations with live counts, and real BIXI trips passing you in the bike lane.
 
 Quality bar: a showcase. The reference (bikenyc.netlify.app) sets the level for mood and density; we take no code or
-assets from it, only ideas and the same public sources. Look at `/tmp/ref/*.jpg` (local) for what "good" looks like.
+assets from it, only ideas and the same public sources. 
 
 ## What it must feel like
 
@@ -44,7 +44,7 @@ laptop with integrated graphics at Standard, 30+ on Low.
 frames in software. Read its header. Frames take seconds: use small sizes, few frames, `--skip` for modules you do not need, one run at a time,
 and look at every picture with the Read tool. Two browsers at most run at once on this machine; others queue.
 Pure logic: vitest files beside the code (`*.test.ts`), run only your own. `npx tsc --noEmit` before reporting; ignore errors in others' files.
-Look critically: compare with `/tmp/ref`. If it looks like a grey-box demo it is not finished.
+If it looks like a grey-box demo it is not finished.
 
 ## Parts
 

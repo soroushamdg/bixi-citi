@@ -37,7 +37,9 @@ class Runs {
 }
 /** one shadow pass draws at once, so all tiles share a list */
 const shade = new Runs(), key = new Float32Array(MAX), order = new Uint16Array(MAX), bytes = new Int32Array(MAX), counts = new Int32Array(MAX);
-let multi: { multiDrawElementsWEBGL(mode: number, c: Int32Array, co: number, type: number, o: Int32Array, oo: number, n: number): void } | null | undefined;
+interface MultiDraw { multiDrawElementsWEBGL(mode: number, c: Int32Array, co: number, type: number, o: Int32Array, oo: number, n: number): void }
+/** by context: the next visit to /ride brings a new one, and an extension dies with its own */
+const multis = new WeakMap<WebGL2RenderingContext, MultiDraw | null>();
 
 export class CellMesh extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
   /** three sorts by its centre: kept at the nearest visible point, so that near tiles draw first */
@@ -125,7 +127,8 @@ export class CellMesh extends THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
   private rest(renderer: THREE.WebGLRenderer, r: Runs) {
     const n = r.n - 1, { gl, each, wide: type } = this;
     if (n <= 0) return;
-    if (multi === undefined) multi = gl.getExtension("WEBGL_multi_draw") as unknown as typeof multi;
+    let multi = multis.get(gl);
+    if (multi === undefined) multis.set(gl, (multi = gl.getExtension("WEBGL_multi_draw") as unknown as MultiDraw | null));
     let sum = 0;
     for (let i = 0; i < n; i++) { bytes[i] = r.start[i + 1] * each; counts[i] = r.count[i + 1]; sum += counts[i]; }
     if (multi) { multi.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 0, type, bytes, 0, n); }

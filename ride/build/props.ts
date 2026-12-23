@@ -55,10 +55,10 @@ export const props: Builder = (b) => {
     switch (kind) {
       case PROP.lampCobra: {
         b.inst("lampCobra", x, g, z, h, 1, 0, seed);
-        b.lamp(x + sx * HEAD.cobra.out, g + HEAD.cobra.up - 0.1, z - sy * HEAD.cobra.out, [1, 0.74, 0.46], 24);
+        b.lamp(x + sx * HEAD.cobra.out, g + HEAD.cobra.up - 0.1, z - sy * HEAD.cobra.out, [1, 0.74, 0.46], 30);
         break;
       }
-      case PROP.lampGlobe: b.inst("lampGlobe", x, g, z, h, 1, 0, seed); b.lamp(x, g + HEAD.globe.up, z, [0.8, 0.56, 0.32], 14); break;
+      case PROP.lampGlobe: b.inst("lampGlobe", x, g, z, h, 1, 0, seed); b.lamp(x, g + HEAD.globe.up, z, [0.85, 0.58, 0.32], 19); break;
       case PROP.signal: {
         // the arm hangs over the carriageway or not at all; the driver's left is the model's +x
         const ax = Math.cos(h), ay = -Math.sin(h), low = (d: number) => { const X = x + ax * d, Y = y + ay * d; return X < 0 || Y < 0 || X >= RIDE_TILE || Y >= RIDE_TILE || !RAISED[b.surfAt(X, Y)]; };

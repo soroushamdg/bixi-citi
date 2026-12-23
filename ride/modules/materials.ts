@@ -49,8 +49,10 @@ async function loadArray(renderer: THREE.WebGLRenderer, urls: Array<string | [nu
   const tex = (renderer.properties.get(t) as { __webglTexture: WebGLTexture }).__webglTexture;
   const bind = () => {
     renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, 0);
+    // through three, which remembers these and would skip setting them back for its own textures
+    const s = renderer.state;
+    s.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); s.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); s.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    s.pixelStorei(gl.UNPACK_ALIGNMENT, 4); s.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); s.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, 0);
   };
   await Promise.all(urls.map(async (u, z) => {
     let img: ImageBitmap | null = null;
@@ -78,7 +80,9 @@ async function loadArray(renderer: THREE.WebGLRenderer, urls: Array<string | [nu
 
 export async function createWorldMaterial(ctx: Omit<RideCtx, "worldMaterial">, progress: (p: number) => void): Promise<THREE.Material> {
   const { renderer } = ctx, low = ctx.q.level === "low", dir = `/ride/tex/${low ? "lo" : "hi"}`;
-  const layers = await (await fetch("/ride/tex/index.json")).json() as LayerFile[];
+  const list = await fetch("/ride/tex/index.json");
+  if (!list.ok) throw new Error(`textures: HTTP ${list.status}`);
+  const layers = await list.json() as LayerFile[];
   let n = 0;
   const tick = () => progress(++n / (layers.length * 2)), aniso = Math.min(low ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
   const set = (hi: boolean) => layers.filter((l) => l.hi === hi).sort((a, b) => a.i - b.i).map((l) => `${dir}/${l.name}_c.avif`);

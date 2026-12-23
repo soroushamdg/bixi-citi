@@ -22,11 +22,12 @@ float cH(vec3 p) { p = fract(p * 0.3183099 + .1); p *= 17.0; return fract(p.x * 
 float cN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(cH(i), cH(i + vec3(1,0,0)), f.x), mix(cH(i + vec3(0,1,0)), cH(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(cH(i + vec3(0,0,1)), cH(i + vec3(1,0,1)), f.x), mix(cH(i + vec3(0,1,1)), cH(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float sq(float x) { return x * x; } // pow() of a negative number is undefined, and NaN on Metal
 /* creases run round the limb and gather where it bends: elbow near .6, waist near .74 */
 float fold(vec3 p, float l) {
   float w = cN(p * 13.0) * 3.2 + cN(p * 31.0) * 1.1;
   float a = pow(abs(sin(l * 34.0 + w)), 1.6), b = pow(abs(sin(l * 71.0 + w * 1.9 + 2.0)), 2.0);
-  float k = 0.35 + 0.9 * exp(-pow((l - 0.60) / 0.08, 2.0)) + 0.5 * exp(-pow((l - 0.74) / 0.08, 2.0));
+  float k = 0.35 + 0.9 * exp(-sq((l - 0.60) / 0.08)) + 0.5 * exp(-sq((l - 0.74) / 0.08));
   return (a * 0.7 + b * 0.35) * k * (0.45 + cN(p * 7.0 + 5.0));
 }
 float clothH(vec3 p, float l, float near) { ${HEIGHT[kind]} return h; }`)

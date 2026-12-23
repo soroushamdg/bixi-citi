@@ -133,7 +133,7 @@ export function notable(d: Day, now: Array<Station | null>): Notable[] {
   add(down, `The biggest drop: ${Math.round(-up(down))} m lower at the end`);
   add(climb, `The biggest climb: ${Math.round(up(climb))} m higher at the end`);
   add(fast, `The quickest: ${((m(fast) / d.dur[fast]) * 3.6).toFixed(0)} km/h as the crow flies`);
-  add(long, `The farthest: ${(m(long) / 1000).toFixed(1)} km in a straight line`);
+  add(long, "The farthest of all in this area");
   add(early, "The first after five in the morning");
   add(late, "The last to set off before midnight");
   return out;

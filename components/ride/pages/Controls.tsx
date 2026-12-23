@@ -13,7 +13,7 @@ type Cap = [key: string, act?: string, wide?: number];
 const ROWS: Array<[indent: number, caps: Cap[]]> = [
   [0, [["Esc", "Menu"]]],
   [0.55, [["Q", "Behind"], ["W", "Pedal"], ["E", "Dock"], ["R", "To street"], ["T", "BIXI data"], ["Y"], ["U"], ["I"], ["O"], ["P", "Photo"]]],
-  [0.8, [["A", "Left"], ["S", "Brake"], ["D", "Right"], ["F"], ["G"], ["H", "Hide all"], ["J"], ["K"], ["L"]]],
+  [0.8, [["A", "Left"], ["S", "Brake"], ["D", "Right"], ["F", "Sit back"], ["G"], ["H", "Hide all"], ["J"], ["K"], ["L"]]],
   [0, [["Shift", "Sprint", 1.25], ["Z", "No hands"], ["X", "Wheelie"], ["C", "Skid"], ["V", "View"], ["B", "Bell"], ["N"], ["M", "Map"]]],
   [2.3, [["Space", "Hop", 4.6]]],
 ];
@@ -96,7 +96,7 @@ const LIST: Record<InputMode, Array<[ReactNode, string, boolean?]>> = {
     [<Key key="k">Shift</Key>, "Stand up and sprint", true], [<Key key="k">Space</Key>, "Hop", true], [<Key key="k">C</Key>, "Skid", true],
     [<Key key="k">X</Key>, "Lift the front wheel, or balance when stopped"], [<><Key>X</Key><Key>S</Key></>, "Lift the back wheel"], [<Key key="k">Z</Key>, "Ride with no hands", true],
     [<Key key="k">E</Key>, "Dock, or take a bike", true], [<Key key="k">B</Key>, "Bell", true], [<Key key="k">V</Key>, "Change the view", true], [<Key key="k">Q</Key>, "Look back", true], [<Key key="k">Drag</Key>, "Look around"],
-    [<Key key="k">R</Key>, "Back to the street when stuck"], [<Key key="k">M</Key>, "City map", true], [<Key key="k">P</Key>, "Photo", true], [<Key key="k">T</Key>, "BIXI data", true], [<Key key="k">H</Key>, "Hide the street name and map"], [<Key key="k">Esc</Key>, "Menu", true],
+    [<Key key="k">R</Key>, "Back to the street when stuck"], [<Key key="k">F</Key>, "On a real ride: let the bike go by itself"], [<Key key="k">M</Key>, "City map", true], [<Key key="k">P</Key>, "Photo", true], [<Key key="k">T</Key>, "BIXI data", true], [<Key key="k">H</Key>, "Hide the street name and map"], [<Key key="k">Esc</Key>, "Menu", true],
   ],
   pad: [
     ["Right trigger", "Pedal", true], ["Left trigger", "Brake", true], ["Left stick", "Steer", true], ["Right stick", "Look around", true], ["A", "Hop", true], ["B", "Bell", true], ["X", "Lift the front wheel", true], ["Y", "Dock, or take a bike", true],

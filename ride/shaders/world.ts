@@ -35,7 +35,8 @@ export const WORLD_VERT = /* glsl */ `
   #ifdef USE_REVERSED_DEPTH_BUFFER
   if (mat.y > 5.5) gl_Position.z *= 1.0003;
   #else
-  if (mat.y > 5.5) gl_Position.z -= 5e-6 * gl_Position.w;
+  // the same share of the distance, and past 25 m a few steps of a 24-bit buffer
+  if (mat.y > 5.5) gl_Position.z -= max(3e-4 * (gl_Position.w - gl_Position.z), 1e-6 * gl_Position.w);
   #endif
 }`;
 
@@ -57,6 +58,8 @@ vec3 layerAt(vec2 p, vec2 gx, vec2 gy) {
 }
 vec3 lampColour(float h) { return h < 0.12 ? vec3(0.62, 0.78, 1.0) : mix(vec3(1.0, 0.5, 0.19), vec3(1.0, 0.7, 0.38), h); }
 
+/** muted colours of real things, not of a paint box */
+vec3 thing(float h) { vec3 c = vec3(h1(h * 7.0), h1(h * 17.0), h1(h * 27.0)); return mix(vec3(dot(c, vec3(0.333))), c, 0.35) * h1(h * 41.0) * 0.8 + 0.03; }
 /**
  * A room behind the wall. p: metres from the pane's lower left corner; v: view ray in (right, up, inwards).
  * box: x0, x1, floor, ceiling; returns light coming out, before the glass.
@@ -67,7 +70,7 @@ vec3 room(vec2 p, vec3 v, vec4 box, float depth, float seed, vec3 lamp, float on
   float t = min(min(tx, ty), tz);
   vec3 q = vec3(p, 0.0) + v * t;
   float a = h1(seed + 1.7), b = h1(seed + 4.1);
-  vec3 paint = a < 0.4 ? vec3(0.6, 0.55, 0.46) : a < 0.55 ? vec3(0.3, 0.4, 0.42) : a < 0.7 ? vec3(0.5, 0.24, 0.16) : a < 0.85 ? vec3(0.34, 0.42, 0.28) : vec3(0.62, 0.5, 0.26);
+  vec3 paint = a < 0.5 ? vec3(0.6, 0.56, 0.49) : a < 0.65 ? vec3(0.4, 0.46, 0.47) : a < 0.75 ? vec3(0.44, 0.3, 0.24) : a < 0.88 ? vec3(0.42, 0.46, 0.38) : vec3(0.58, 0.5, 0.35);
   vec3 alb;
   float w = box.y - box.x, hgt = box.w - box.z, y = (q.y - box.z) / hgt;
   if (t == ty) alb = v.y > 0.0 ? vec3(0.78) : mix(vec3(0.3, 0.19, 0.11), vec3(0.42, 0.3, 0.2), step(0.5, fract(q.x * 3.0)));
@@ -77,7 +80,7 @@ vec3 room(vec2 p, vec3 v, vec4 box, float depth, float seed, vec3 lamp, float on
     // picture frame or bookcase, then a low sideboard or sofa
     vec2 c = vec2(s - 0.35 - 0.3 * b, y - 0.62);
     if (b > 0.5) { if (abs(c.x) < 0.1 && abs(c.y) < 0.11) alb = mix(vec3(0.12), vec3(0.75, 0.6, 0.35), h1(floor(c.x * 30.0) + seed)); }
-    else if (abs(c.x) < 0.2 && y < 0.8 && y > 0.05) { float sh = fract(y * 6.0); alb = sh < 0.12 ? vec3(0.28, 0.18, 0.1) : mix(vec3(0.5, 0.2, 0.14), vec3(0.16, 0.3, 0.36), h1(floor(s * 55.0) + floor(y * 6.0) * 7.0 + seed)) * (0.6 + 0.6 * h1(floor(s * 55.0))); }
+    else if (abs(c.x) < 0.2 && y < 0.8 && y > 0.05) { float sh = fract(y * 6.0); alb = sh < 0.12 ? vec3(0.28, 0.18, 0.1) : sh > 0.62 + 0.3 * h1(floor(s * 55.0) + floor(y * 6.0) * 3.0) ? vec3(0.1, 0.07, 0.05) : thing(h1(floor(s * 55.0) + floor(y * 6.0) * 7.0 + seed)) * 0.9; }
     if (y < 0.27 + 0.08 * a && s > 0.12 && s < 0.12 + 0.55 * a + 0.2) alb = mix(vec3(0.2, 0.16, 0.13), vec3(0.3, 0.32, 0.36), a);
   }
   vec3 L = vec3(box.x + w * (0.35 + 0.3 * a), box.w - 0.55, depth * 0.5) - q;
@@ -101,17 +104,30 @@ vec4 cloth(vec2 s, vec2 m, float home, float k) {
   if (t < 0.8) { float d = 0.3 + 0.7 * h1(home * 1.3 + k * 2.9), sl = fract(m.y * 26.0); return vec4(vec3(0.74, 0.73, 0.7) * (0.6 + 0.5 * sl), step(1.0 - d, s.y) * mix(0.72, step(0.24, sl), clamp(1.6 - px * 40.0, 0.0, 1.0))); }
   return vec4(0.0);
 }
-/** muted colours of real things, not of a paint box */
-vec3 thing(float h) { vec3 c = vec3(h1(h * 7.0), h1(h * 17.0), h1(h * 27.0)); return mix(vec3(dot(c, vec3(0.333))), c, 0.35) * h1(h * 41.0) * 0.8 + 0.03; }
 float awake(float home, float k) { return step(h1(home * 3.7 + 0.5), uLit.x) * step(h1(home + k * 13.7 + 5.0), 0.72); }
 
+/** somebody standing on y = 0: x skin, trousers or cloth (1, 0.4, 0), y hair, z light on it, a cover. walk 1: arms at the sides and hair; 0: a dummy */
+vec4 figure(vec2 p, float seed, float live) {
+  p.x += 0.03 * sin(seed * 40.0) * smoothstep(0.8, 1.6, p.y); p.y /= 0.95 + 0.1 * h1(seed * 3.0);
+  float ax = abs(p.x), y = p.y;
+  float hd = length(vec2(p.x, (y - 1.6) * 0.8)) - 0.088, neck = max(ax - 0.05, abs(y - 1.46) - 0.08);
+  // shoulders slope, waist draws in, hips give it back
+  float half2 = mix(0.215, 0.08, smoothstep(1.33, 1.46, y)) - 0.055 * smoothstep(0.22, 0.0, abs(y - 1.05)) * (1.0 - 0.6 * live);
+  float body = max(ax - half2, max(y - 1.45, 0.84 - y)), leg = max(abs(ax - 0.085) - 0.075 + 0.02 * (0.85 - y), max(y - 0.86, -y));
+  float d = min(min(hd, neck), min(body, leg));
+  if (d > 0.0) return vec4(0.0);
+  float skin = min(hd, neck) < body ? 1.0 : 0.0, w = body < 0.0 ? half2 : 0.09, u = body < 0.0 ? p.x / w : hd < 0.0 ? p.x / 0.09 : (ax - 0.085) / 0.08;
+  float light = 0.5 + 0.55 * sqrt(max(0.0, 1.0 - u * u)) + 0.12 * u;
+  light *= 1.0 - 0.3 * step(abs(ax - half2 + 0.055), 0.008) * step(body, 0.0) * live;
+  return vec4(leg < 0.0 && body > 0.0 ? 0.4 : skin, live * step(hd, 0.0) * step(1.6 + 0.045 * sin(seed * 50.0), y + abs(p.x) * 0.5), light, 1.0);
+}
 /** goods on boards; c: metres along and up, returns colour and cover */
 vec4 shelf(vec2 c, vec3 tint, float seed, float pitch) {
   float row = floor(c.y / pitch), y = fract(c.y / pitch) * pitch, w = 0.09 + 0.16 * h1(row + seed);
   float i = floor(c.x / w), h = h1(i * 1.31 + row * 17.0 + seed), x = fract(c.x / w);
   if (y < 0.03) return vec4(0.34, 0.27, 0.2, 1.0);
   float top = pitch * (0.35 + 0.5 * h);
-  return vec4(mix(tint, thing(h), 0.55) * (0.45 + 0.7 * h1(h * 5.0)), step(y, top) * step(0.08, x) * step(0.1, h));
+  return vec4(mix(tint * 0.8, thing(h), 0.6) * (0.45 + 0.7 * h1(h * 5.0)) * (0.55 + 0.5 * sin(x * 3.1)), step(y, top) * step(0.08, x) * step(0.1, h));
 }
 `;
 
@@ -132,7 +148,7 @@ export const WORLD_FRAG = /* glsl */ `
 
   if (kind == 0 || kind == 5 || kind == 6) {
     /* ---- photographed surface ---- */
-    bool paint = kind == 6;
+    bool paint = kind == 6, winter = paint && rnd > 0.5; // rand 1: ploughed road, 2: the bank beside it (build/street/winter.ts)
     bool flatG = abs(Nw.y) > 0.6;
     vec2 off = rnd > 0.5 && kind != 6 ? vec2(h1(rnd), h1(rnd + 7.3)) : vec2(0.0);
     vec2 p = uv * vec2(wL.x, -wL.x) + off, gx = dx * vec2(wL.x, -wL.x), gy = dy * vec2(wL.x, -wL.x);
@@ -177,19 +193,46 @@ export const WORLD_FRAG = /* glsl */ `
       lc *= smoothstep(0.52, 0.6, nz.g) * worn * clamp(1.4 - px * 14.0, 0.0, 1.0);
       alb *= (1.0 - 0.5 * max(cr, lc)) * mix(1.0, 0.68, smoothstep(0.7, 0.86, texture2D(rideNoise, vRideW.xz * 0.06 + 0.77).g) * 0.8);
       ro = mix(ro, 1.0, max(cr, lc));
-      if (paint) {
+      if (paint && !winter) {
         float w0 = ex / 255.0;
         float rub = texture2D(rideNoise, vRideW.xz * 0.31).r * 0.5 + texture2D(rideNoise, vRideW.xz * 1.7).r * 0.3 + (1.0 - clamp(dot(tex, vec3(3.2)), 0.0, 1.0)) * 0.42;
         float keep = 1.0 - smoothstep(0.86 - w0 * 0.55, 1.0 - w0 * 0.55, rub + cr * 0.4 + lc * 0.3);
         vec3 pc = tint * (0.78 + 0.25 * nz.r) * (0.86 + 0.5 * clamp(dot(tex, vec3(1.3)), 0.0, 0.4));
         alb = mix(alb, pc, keep * 0.94); ro = mix(ro, 0.62, keep); nT.xy *= 1.0 - 0.6 * keep;
       }
-      if (rideNight.z > 0.0) { float wet = 0.75 - 0.4 * c.r; alb *= 1.0 - 0.42 * wet; ro = mix(ro, 0.32, wet * 0.8); nT.xy *= 1.0 - wet * 0.6; }
+      rideSnowK = 0.0;
+      if (rideNight.z > 0.0) { float wet = 0.75 - 0.4 * c.r; alb *= 1.0 - 0.42 * wet; ro = mix(ro, 0.32, wet * 0.8); nT.xy *= 1.0 - wet * 0.6;
+        // salt dries to a pale film wherever nobody drives
+        alb = mix(alb, vec3(0.3, 0.3, 0.31), 0.3 * smoothstep(0.45, 0.75, nz.g + (c.g - 0.5) * 0.5));
+        if (winter && rnd < 1.5) {
+          float d = tint.r * 8.0, mid = tint.g * 8.0, busy = tint.b, e = mid - d;
+          // everything here runs along the kerb: one coordinate across, a slow one along
+          float along = vRideW.x + vRideW.z * 0.25;
+          d += (texture2D(rideNoise, vRideW.xz * 0.05).r - 0.5) * 1.1; e += (texture2D(rideNoise, vec2(along * 0.012, 0.3)).r - 0.5) * 0.7;
+          float grain = texture2D(rideNoise, vRideW.xz * 0.9).r * 0.6 + texture2D(rideNoise, vRideW.xz * 3.7).r * 0.4 - 0.5;
+          float scrape = texture2D(rideNoise, vec2(d * 0.55, along * 0.022)).r - 0.5;
+          float near = smoothstep(ex > 0.5 ? 0.9 : 2.5, 0.35, d);
+          float track = 1.0 - smoothstep(0.2, 0.46, min(abs(e - 0.8), mid > 4.3 ? abs(e - 2.35) : 9.0));
+          float lie = max(near * 1.05, 0.52 * busy * (1.0 - track) * smoothstep(-0.2, 0.35, e)) + scrape * 0.75 + grain * 0.55;
+          float cov2 = smoothstep(0.42, 0.62, lie) * (1.0 - 0.85 * track * busy), deep = smoothstep(0.6, 1.1, lie);
+          // brown and wet where thin, grey white where it is thick
+          vec3 sl = mix(vec3(0.2, 0.185, 0.17), vec3(0.62, 0.64, 0.67), deep * 0.85 + 0.2 * grain);
+          alb = mix(alb * (1.0 - 0.3 * track * busy), sl, cov2); ro = mix(mix(ro, 0.2, track * busy * 0.7), mix(0.34, 0.75, deep), cov2);
+          float gl = texture2D(rideNoise, vRideW.xz * 3.7 + 0.04).r - texture2D(rideNoise, vRideW.xz * 3.7).r;
+          nT.xy = mix(nT.xy, vec2(gl, grain) * 0.5, cov2 * clamp(1.3 - px * 12.0, 0.0, 1.0));
+        }
+      }
+      if (rnd > 1.5 && winter) {
+        float grain = texture2D(rideNoise, vRideW.xz * 1.9).r * 0.6 + texture2D(rideNoise, vRideW.xz * 7.3).r * 0.4 - 0.5, grime = clamp((1.0 - tint.r) * 1.15 + (0.75 - tint.g) * 0.45 + grain * 0.9, 0.0, 1.0);
+        alb = mix(vec3(0.77, 0.81, 0.87), vec3(0.23, 0.21, 0.2), grime); ro = mix(0.8, 0.45, grime);
+        nT.xy = vec2(grain, texture2D(rideNoise, vRideW.xz * 1.9 + 0.31).r - 0.5) * 0.7 * clamp(1.3 - px * 12.0, 0.0, 1.0);
+      }
     } else if (layer == 14) {
       // grass follows the year
       alb *= mix(vec3(1.0), vec3(1.12, 0.98, 0.78), uLit.z * (0.4 + nz.g)); alb *= mix(vec3(1.0), vec3(0.82, 1.08, 0.75), uLit.w);
     } else if (layer == 18) me = 0.35;
-    else if (layer == 28 || layer == 19) nT.xy *= 0.6;
+    else if (layer == 28 || layer == 19) { nT.xy *= 0.6; if (layer == 19 && Nw.y > 0.97) rideSnowK *= 0.12; } // covers and drains are warm from below
+    else if (layer == 11 || layer == 12) rideSnowK *= mix(1.7, 0.45, smoothstep(0.08, 0.32, tex.g)); // boots clear the tops, joints keep it
     if (ex > 0.5 && kind == 0) rideSnowK = 0.0;
   }
 
@@ -297,34 +340,68 @@ export const WORLD_FRAG = /* glsl */ `
       vec3 iv = 1.0 / (v + vec3(1e-5, 1e-5, 0.0));
       float D = 5.5, tx = ((v.x > 0.0 ? x0 + 6.0 : x0) - uv.x) * iv.x, ty = ((v.y > 0.0 ? 3.3 : 0.0) - uv.y) * iv.y, tz = D * iv.z, t = min(min(tx, ty), tz);
       vec3 q = vec3(uv, 0.0) + v * t;
-      vec3 a; float glowy = 0.0;
+      vec3 a; float glowy = 0.0, sh2 = h1(rnd + 5.0);
+      // plaster with a little of the trade's colour; a third of the shops have a dark or a brick wall behind
+      vec3 wall = mix(vec3(0.55, 0.53, 0.49), td.rgb, 0.22); if (sh2 > 0.68) wall = mix(vec3(0.13, 0.13, 0.135), td.rgb * 0.5, 0.35);
       if (t == ty) {
-        a = v.y > 0.0 ? vec3(0.55) : mix(vec3(0.3, 0.22, 0.15), vec3(0.42), step(0.5, h1(rnd + 5.0)));
-        if (v.y > 0.0) { vec2 g = abs(fract(q.xz * vec2(0.5, 0.6)) - 0.5); glowy = fit == 1 ? smoothstep(0.1, 0.06, length(g)) * 0.9 : step(g.x, 0.09) * step(g.y, 0.36) * 1.1; }
+        if (v.y > 0.0) {
+          a = fit == 1 ? vec3(0.3) : vec3(0.52);
+          vec2 g = abs(fract(q.xz * vec2(0.5, 0.6)) - 0.5);
+          glowy = fit == 1 || fit == 2 ? smoothstep(0.035, 0.02, length(g)) * 0.8 : step(g.x, 0.05) * step(g.y, 0.36) * 1.1;
+        } else { a = mix(vec3(0.3, 0.21, 0.14), vec3(0.4, 0.39, 0.37), step(0.5, sh2)); a *= 0.8 + 0.25 * h1(floor(q.x * 5.0) + (sh2 > 0.5 ? floor(q.z * 2.5) * 7.0 : 0.0)); }
       } else {
         vec2 c = vec2(t == tz ? q.x : q.z + 3.7, q.y);
-        a = mix(vec3(0.5, 0.48, 0.44), td.rgb, 0.25);
-        if (fit == 0) { vec4 g = shelf(c, td.rgb, rnd, 0.42); a = mix(a * 0.35, g.rgb, g.a * step(c.y, 2.5)); if (c.y > 2.5) a = td.rgb * 0.7; }
-        else if (fit == 1) { a = mix(vec3(0.26, 0.15, 0.1), td.rgb, 0.3); if (c.y > 1.1 && c.y < 2.2) { vec4 g = shelf(c, vec3(0.5, 0.3, 0.12), rnd, 0.36); a = mix(a, g.rgb, g.a); } }
-        else if (fit == 2) { if (c.y > 0.5 && c.y < 1.75) { float i = floor(c.x * 14.0); a = mix(td.rgb, thing(h1(i)), 0.65) * (0.35 + 0.6 * h1(i + 9.0)) * (0.7 + 0.3 * sin(c.x * 88.0)); } }
+        a = wall;
+        if (fit == 0) { vec4 g = shelf(c, td.rgb, rnd, 0.42); a = mix(wall * 0.35, g.rgb, g.a * step(c.y, 2.3)); if (c.y > 2.3) a = wall * 0.8; }
+        else if (fit == 1) {
+          // panelling, a bar with bottles or framed prints above it
+          a = c.y < 1.05 ? mix(vec3(0.2, 0.13, 0.09), wall, 0.25) * (0.75 + 0.25 * step(0.06, fract(c.x * 2.6))) : wall;
+          if (t == tz && c.y > 1.05 && c.y < 2.05 && abs(c.x - x0 - 3.0) < 1.7) { vec4 g = shelf(c, vec3(0.42, 0.26, 0.1), rnd, 0.33); a = mix(vec3(0.07, 0.05, 0.04), g.rgb, g.a * 0.85); }
+          else if (c.y > 1.35) { float k = floor(c.x / 1.1); vec2 f = vec2((fract(c.x / 1.1) - 0.5) * 1.1, c.y - 1.75); vec2 e = vec2(0.16 + 0.14 * h1(k + rnd), 0.2 + 0.12 * h1(k + 3.0)); if (h1(k * 3.0 + rnd) > 0.4 && abs(f.x) < e.x && abs(f.y) < e.y) a = max(abs(f.x) - e.x, abs(f.y) - e.y) > -0.025 ? vec3(0.05) : mix(vec3(0.6, 0.57, 0.5), thing(h1(k + rnd)), 0.6); }
+        }
+        else if (fit == 2) {
+          // two rails of clothes, one above the other, folded things on the shelf over them
+          float low = step(c.y, 1.25), y = low > 0.5 ? c.y - 0.25 : c.y - 1.3, i = floor(c.x * 15.0 + low * 7.0), sec = h1(floor(c.x / 1.4) + low * 5.0 + rnd), f = fract(c.x * 15.0 + low * 7.0);
+          float len = 0.92 - 0.2 * h1(i + low * 40.0) - 0.15 * sec;
+          if (y > 0.93 - len && y < 0.9 && sec > 0.2) a = mix(mix(td.rgb, thing(sec * 3.0), 0.7), thing(h1(i + low * 9.0)), 0.35) * (0.45 + 0.75 * sin(f * 3.14159) * (0.6 + 0.4 * h1(i))) * (0.75 + 0.3 * y);
+          else if (y > 0.9 && y < 0.93) a = vec3(0.2);
+          else a *= 0.75;
+        }
       }
-      float fall = 0.35 + 0.65 / (1.0 + 0.12 * q.z * q.z);
-      vec3 in0 = a * (lamp * on * 0.3 * fall * (0.7 + 0.3 * q.y / 3.3) + uDay * 0.12 * exp(-q.z * 0.45)) + lamp * glowy * on * 0.9;
-      /* a row of things half way in, and one just behind the glass: they slide against each other as you pass */
-      for (int i = 1; i >= 0; i--) {
-        float z = i == 0 ? 0.55 : 2.4; vec2 r = uv + v.xy * (z * iv.z);
-        if (r.y < 0.0 || r.y > 3.2) continue;
-        float w = fit == 2 && i == 0 ? 0.95 : fit == 1 ? 1.25 : 0.42, id = floor(r.x / w), h = h1(id + rnd * 1.7 + float(i) * 31.0), x = (fract(r.x / w) - 0.5) * w, y = r.y;
+      // ceiling lamps leave pools on what is below them
+      float fall = (0.35 + 0.65 / (1.0 + 0.1 * q.z * q.z)) * (0.72 + 0.4 * sin(q.x * 3.1 + rnd) * sin(q.z * 2.6 + 1.0)) * (t == ty ? 1.0 : 0.6 + 0.5 * smoothstep(0.0, 2.6, q.y));
+      vec3 in0 = a * (lamp * on * 0.3 * fall + uDay * 0.12 * exp(-q.z * 0.45)) + lamp * glowy * on * 0.9;
+      /* rows of things at three depths, the last just behind the glass: they slide against each other as you pass */
+      for (int i = 2; i >= 0; i--) {
+        float z = i == 0 ? 0.55 : i == 1 ? 1.7 : 3.4; vec2 r = uv + v.xy * (z * iv.z);
+        if (r.y < 0.0 || r.y > 3.2 || r.x < x0 || r.x > x0 + 6.0) continue;
+        float w = fit == 1 ? 1.45 : fit == 2 ? (i == 0 ? 1.3 : 1.9) : i == 2 ? 1.3 : 0.42, off = h1(rnd + float(i) * 5.0), id = floor(r.x / w + off), h = h1(id + rnd * 1.7 + float(i) * 31.0), x = (fract(r.x / w + off) - 0.5) * w, y = r.y;
         float m = 0.0; vec3 c = mix(td.rgb * 0.7, thing(h), 0.6) * (0.4 + 0.6 * h);
-        if (fit == 4) { if (i == 0 && h > 0.35) { m = step(0.0, y) * step(y, 2.6); c = vec3(0.5, 0.47, 0.4) * (0.85 + 0.15 * h1(floor(y * 3.0) + id)); } }
-        else if (fit == 2 && i == 0) { float b = y - 0.5; m = max(step(length(vec2(x, (b - 1.55) * 0.8)), 0.1), step(abs(x), 0.21 - 0.07 * abs(b - 1.05) + 0.05 * step(b, 0.75)) * step(0.02, b) * step(b, 1.4)) * step(0.3, h); if (b > 1.42) c = vec3(0.62, 0.58, 0.52); }
-        else if (fit == 1) { // tables, chairs, somebody sitting there
-          m = max(step(abs(x), 0.4) * step(abs(y - 0.74), 0.03), step(abs(x), 0.03) * step(y, 0.74)); c = vec3(0.16, 0.1, 0.07);
-          float px2 = abs(x) - 0.42; if (h > 0.42 && open > 0.5) { float b = max(step(length(vec2(px2, y - 1.24)), 0.11), step(abs(px2), 0.17 - 0.1 * smoothstep(0.95, 1.12, y)) * step(0.45, y) * step(y, 1.12)); if (b > 0.5) { m = 1.0; c = y > 1.15 ? vec3(0.32, 0.2, 0.14) : thing(h * 3.0) * 0.7; } }
-          float pend = step(length(vec2(x, (y - 2.25) * 1.3)), 0.13); if (i == 1 && pend > 0.5) { m = 1.0; c = vec3(3.0, 2.1, 1.1) * (0.2 + on); }
-        } else if (fit == 3) { if (i == 1) { m = step(abs(x), 0.19) * step(y, 1.1) * step(0.55, h); c = vec3(0.45, 0.47, 0.5); } }
-        else { float top = 0.62 + (i == 0 ? 0.5 : 0.75) * h; m = step(abs(x), 0.17) * step(0.55, y) * step(y, top); if (y < 0.6 && y > 0.5) { m = 1.0; c = vec3(0.3, 0.22, 0.15); } if (y <= 0.5) { m = 1.0; c = vec3(0.12, 0.1, 0.09); } }
-        in0 = mix(in0, c * (lamp * on * (i == 0 ? 0.34 : 0.26) + uDay * (i == 0 ? 0.13 : 0.06)), m);
+        if (fit == 4) { if (i == 0 && h > 0.35) { m = step(y, 2.6); c = vec3(0.5, 0.47, 0.4) * (0.85 + 0.15 * h1(floor(y * 3.0) + id)); } }
+        else if (fit == 2) {
+          if (i == 0) { if (h > 0.45) { vec4 d = figure(vec2(x, y - 0.32), h, 0.0); m = d.a; c = d.x > 0.5 ? vec3(0.62, 0.59, 0.54) * d.z : mix(td.rgb, thing(h * 5.0), 0.75) * d.z * (d.x > 0.25 ? 0.55 : 1.0); } if (y < 0.32) { m = step(abs(x), 0.5); c = vec3(0.5, 0.48, 0.44); } }
+          else { // round racks and tables of folded things
+            float e = abs(x) / 0.62, k = floor(asin(clamp(x / 0.62, -1.0, 1.0)) * 9.0);
+            if (h > 0.5) { m = step(e, 1.0) * step(y, 1.22) * step(0.42 + 0.12 * h1(k + id), y); c = mix(td.rgb, thing(h1(k + id)), 0.6) * (0.35 + 0.6 * sqrt(max(0.0, 1.0 - e * e))); if (y > 1.17) c = vec3(0.3); }
+            else { m = step(e, 1.0) * step(y, 0.92) * max(step(0.72, y), step(0.9, e)); c = y > 0.78 ? mix(vec3(0.6), thing(h1(floor(x * 3.4) + id)), 0.6) * (0.75 + 0.3 * fract(y * 24.0)) : vec3(0.26, 0.17, 0.1); }
+          }
+        } else if (fit == 1) { // tables laid for two, bentwood chairs, sometimes a guest
+          float cx = abs(x) - 0.52, top = abs(y - 0.74);
+          float chair = max(step(abs(abs(cx) - 0.17), 0.016) * step(y, 0.9), max(step(abs(cx), 0.18) * step(abs(y - 0.46), 0.022), step(abs(cx), 0.18) * step(abs(y - 0.86), 0.035)));
+          if (chair > 0.5) { m = 1.0; c = vec3(0.11, 0.065, 0.04) + 0.03 * h; }
+          if (abs(x) < 0.34 && top < 0.022) { m = 1.0; c = mix(vec3(0.3, 0.2, 0.13), vec3(0.62, 0.6, 0.56), step(0.5, sh2)); }
+          else if (abs(x) < 0.025 && y < 0.74 || abs(x) < 0.2 && y < 0.03) { m = 1.0; c = vec3(0.05); }
+          else if (y > 0.76 && y < 0.9 && abs(abs(x) - 0.12) < 0.025 * (0.6 + step(0.83, y))) { m = 0.45; c = vec3(0.75); }
+          if (h > 0.62 && open > 0.5) { float sd = h > 0.82 ? 1.0 : -1.0; vec4 d = figure(vec2(x - sd * 0.5, y + 0.36), h, 1.0); if (d.a > 0.5 && y > 0.48) { m = 1.0; c = (d.x > 0.5 ? mix(vec3(0.42, 0.27, 0.19), vec3(0.2, 0.12, 0.08), h1(h * 9.0)) : thing(h * 3.0) * 0.8) * d.z; if (d.y > 0.5) c = mix(vec3(0.05, 0.035, 0.03), vec3(0.3, 0.2, 0.1), h1(h * 21.0)); } }
+          // a small shade on a cord: dark outside, light only from below
+          float sx = abs(x), sy = y - 2.05;
+          if (i > 0) { if (sx < 0.004 && sy > 0.1) { m = 1.0; c = vec3(0.02); } if (sy > 0.0 && sy < 0.12 && sx < 0.105 - sy * 0.6) { m = 1.0; c = sy < 0.012 ? vec3(2.2, 1.7, 1.0) * on : vec3(0.05, 0.045, 0.04) + td.rgb * 0.05; } }
+        } else if (fit == 3) { if (i == 1) { m = step(abs(x), 0.2) * step(y, 1.08); c = vec3(0.42, 0.43, 0.45) * (y > 1.04 ? 1.4 : 0.8); } else if (i == 2 && h > 0.55) { vec4 d = figure(vec2(x, y), h, 1.0); m = d.a; c = (d.x > 0.5 ? vec3(0.4, 0.27, 0.2) : thing(h * 3.0) * 0.7) * d.z; if (d.y > 0.5) c = vec3(0.07, 0.05, 0.04); } }
+        else if (i == 2) { // a free-standing shelf end-on
+          if (h > 0.35 && abs(x) < 0.45 && y < 1.5) { vec4 g = shelf(vec2(r.x, y), td.rgb, rnd + 3.0, 0.36); m = 1.0; c = mix(vec3(0.16, 0.14, 0.12), g.rgb, g.a); }
+        } else { float tp = 0.62 + (i == 0 ? 0.42 : 0.7) * h, e = abs(x) / 0.15; m = step(e, 1.0) * step(0.55, y) * step(y, tp); c *= 0.6 + 0.5 * sqrt(max(0.0, 1.0 - e * e)); if (y > tp - 0.05) c *= 1.35; if (y < 0.6 && y > 0.5) { m = 1.0; c = vec3(0.34, 0.25, 0.17); } if (y <= 0.5) { m = 1.0; c = vec3(0.12, 0.1, 0.09) * (0.8 + 0.4 * step(0.03, fract(r.x * 1.1))); } }
+        // lit from above: tops catch it, feet stand in shade
+        in0 = mix(in0, c * (lamp * on * (i == 0 ? 0.3 : i == 1 ? 0.27 : 0.21) * (0.45 + 0.4 * y) + uDay * (i == 0 ? 0.13 : i == 1 ? 0.07 : 0.035)), m);
       }
       in0 = mix(in0, lamp * on * 0.15 + uDay * 0.02, far);
       em = in0 * tint * 0.9; alb = vec3(0.0);

@@ -23,6 +23,7 @@
 .bx-curtain{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;padding:0 24px;background:#14171d;text-align:center;transition:opacity .45s}
 .bx-curtain strong{max-width:24ch;font:500 clamp(22px,2.6vw,32px)/1.2 var(--display,system-ui);letter-spacing:-.02em;text-wrap:balance}
 .bx-curtain span{font-size:15px;color:var(--ink-2,#c1c7d3)}
+@media (min-width:761px) and (max-height:700px){.bx-card{top:calc(var(--st,20px) + 54px);transform:none}}
 @media (max-width:760px),(max-height:520px){.bx-card{top:auto;bottom:calc(var(--sb,20px) + 280px);transform:none;width:min(290px,calc(100% - 32px));padding:14px 16px}.bx-foot{display:none}}
 @media (max-height:520px){.bx-card{bottom:auto;top:62px}}
 @media (prefers-reduced-motion:reduce){.bx *{transition:none!important}}

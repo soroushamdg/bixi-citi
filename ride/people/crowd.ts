@@ -42,6 +42,7 @@ export function lookOf(r: () => number, season: Season): Look {
 const DECL = /* glsl */ `
 uniform highp sampler2D uPoses; attribute float vid; attribute vec2 reg; attribute vec4 iPose; attribute vec4 iTop; attribute vec4 iLegs; attribute vec4 iSkin; attribute vec4 iHair; attribute vec4 iExtra;
 vec3 pN; vec3 pP;
+float sq(float x) { return x * x; } // pow() of a negative number is undefined, and NaN on Metal
 vec3 pOct(float w) { vec2 e = vec2(floor(w / 1024.0), mod(w, 1024.0)) / 1023.0 * 2.0 - 1.0; vec3 v = vec3(e.x, 1.0 - abs(e.x) - abs(e.y), e.y); if (v.y < 0.0) v.xz = (1.0 - abs(v.zx)) * vec2(v.x < 0.0 ? -1.0 : 1.0, v.z < 0.0 ? -1.0 : 1.0); return normalize(v); }
 void pFetch() {
   vec4 a = texelFetch(uPoses, ivec2(int(vid + 0.5), int(iPose.x + 0.5)), 0), b = texelFetch(uPoses, ivec2(int(vid + 0.5), int(iPose.y + 0.5)), 0);
@@ -50,8 +51,8 @@ void pFetch() {
   if (code < 1) {
     float cloth = arm > 0.0 ? 1.0 - smoothstep(iTop.w - 0.03, iTop.w, arm) : y > 1.5 ? 0.0 : smoothstep(iLegs.w - 0.01, iLegs.w + 0.02, y) * mix(0.55, 1.0, smoothstep(0.9, 1.0, y));
     float hair = step(1.6, y) * smoothstep(0.0, 0.03, y - mix(1.705, 1.6, smoothstep(-0.12, 0.02, position.z)));
-    float belly = arm > 0.0 ? 0.12 : exp(-pow((y - 1.08) / 0.16, 2.0)) * (position.z < 0.0 ? 1.4 : 0.6) + 0.4 * smoothstep(0.5, 0.9, y) * step(y, 1.4);
-    float bust = arm > 0.0 ? 0.0 : iHair.w * exp(-(pow((abs(position.x) - 0.075) / 0.055, 2.0) + pow((y - 1.265) / 0.06, 2.0))) * step(position.z, 0.0) * 0.032, hips = arm > 0.0 ? 0.0 : iHair.w * 0.016 * exp(-pow((y - 0.93) / 0.1, 2.0)) - iHair.w * 0.014 * exp(-pow((y - 1.12) / 0.09, 2.0));
+    float belly = arm > 0.0 ? 0.12 : exp(-sq((y - 1.08) / 0.16)) * (position.z < 0.0 ? 1.4 : 0.6) + 0.4 * smoothstep(0.5, 0.9, y) * step(y, 1.4);
+    float bust = arm > 0.0 ? 0.0 : iHair.w * exp(-(sq((abs(position.x) - 0.075) / 0.055) + sq((y - 1.265) / 0.06))) * step(position.z, 0.0) * 0.032, hips = arm > 0.0 ? 0.0 : iHair.w * 0.016 * exp(-sq((y - 0.93) / 0.1)) - iHair.w * 0.014 * exp(-sq((y - 1.12) / 0.09));
     pP += pN * (cloth * iExtra.w * (arm > 0.0 ? 0.6 : 1.0) + 0.004 * cloth + hair * 0.013 + belly * iSkin.w + bust + hips + (y < 0.1 ? 0.007 : 0.0));
   } else if (code >= 10) {
     if ((mask >> (code - 10) & 1) == 0) pP = vec3(0.0, 1.0, 0.0);
@@ -61,6 +62,7 @@ void pFetch() {
 const FRAG = /* glsl */ `
 varying vec3 vRest; varying vec2 vReg; flat varying vec4 vPose; flat varying vec4 vTop; flat varying vec4 vLegs; flat varying vec4 vSkin; flat varying vec4 vHair; flat varying vec4 vExtra;
 float pRough; float pSheen;
+float sq(float x) { return x * x; } // pow() of a negative number is undefined, and NaN on Metal
 float pH(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float pN2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(pH(i), pH(i + vec2(1, 0)), f.x), mix(pH(i + vec2(0, 1)), pH(i + vec2(1, 1)), f.x), f.y); }
 vec3 pColor() {
@@ -76,11 +78,11 @@ vec3 pColor() {
       if (p.y > 1.58 && p.z < -0.08) {
         float ax = abs(p.x);
         // cheeks and lips a little redder, brows, the shade of the sockets and under the chin
-        c = mix(c, c * vec3(1.05, 0.72, 0.66), 0.5 * exp(-(pow((ax - 0.042) / 0.02, 2.0) + pow((p.y - 1.612) / 0.018, 2.0))));
-        c *= 1.0 - 0.3 * exp(-(pow((ax - 0.032) / 0.017, 2.0) + pow((p.y - 1.652) / 0.009, 2.0)));
+        c = mix(c, c * vec3(1.05, 0.72, 0.66), 0.5 * exp(-(sq((ax - 0.042) / 0.02) + sq((p.y - 1.612) / 0.018))));
+        c *= 1.0 - 0.3 * exp(-(sq((ax - 0.032) / 0.017) + sq((p.y - 1.652) / 0.009)));
         c = mix(c, vHair.rgb * 0.7, 0.75 * (1.0 - smoothstep(0.003, 0.0055, abs(p.y - 1.671 + (ax - 0.032) * (ax - 0.032) * 6.0))) * step(0.014, ax) * step(ax, 0.052));
       }
-      if (p.z < -0.1) c = mix(c, vec3(0.42, 0.14, 0.12) * (0.4 + vSkin.r), 0.55 * exp(-(pow(p.x / 0.019, 4.0) + pow((p.y - 1.578) / 0.0065, 2.0))));
+      if (p.z < -0.1) c = mix(c, vec3(0.42, 0.14, 0.12) * (0.4 + vSkin.r), 0.55 * exp(-(sq(sq(p.x / 0.019)) + sq((p.y - 1.578) / 0.0065))));
       if (vHair.w < 0.01 && fract(seed * 7.0) < 0.35 && p.z < -0.03) c = mix(c, vHair.rgb, 0.7 * (1.0 - smoothstep(1.585, 1.605, p.y - 0.35 * max(0.0, abs(p.x) - 0.03))) * smoothstep(1.525, 1.54, p.y) * smoothstep(-0.03, -0.06, p.z));
       if (p.y < 1.545) c *= 0.8;
       if (p.y > line && !(vHair.w < 0.01 && fract(seed * 13.0) < 0.1)) { c = vHair.rgb * (0.7 + 0.5 * pN2(vec2(p.x * 260.0, p.z * 40.0 + p.y * 30.0))); pRough = 0.62; }
@@ -101,7 +103,7 @@ vec3 pColor() {
       bool shoe = p.y < 0.095, boot = cold && p.y < 0.3;
       if (shoe || boot) { float k = fract(seed * 29.0); c = boot || k < 0.45 ? vec3(0.022, 0.02, 0.019) : k < 0.7 ? vec3(0.62, 0.61, 0.58) : k < 0.85 ? vec3(0.16, 0.085, 0.045) : vExtra.rgb; if (p.y < 0.022 && !boot && k > 0.45) c = vec3(0.66); pRough = 0.6; }
       else if (p.y < vLegs.w) { c = vSkin.rgb; pRough = 0.6; }
-      else { c = vLegs.rgb * (0.7 + 0.5 * pN2(vec2(p.x * 30.0, p.y * 15.0))); c *= 1.0 + 0.22 * exp(-pow((p.y - 0.62) / 0.13, 2.0)) * step(p.z, 0.0); if (abs(p.y - 0.95) < 0.009) c = vec3(0.03, 0.022, 0.017); }
+      else { c = vLegs.rgb * (0.7 + 0.5 * pN2(vec2(p.x * 30.0, p.y * 15.0))); c *= 1.0 + 0.22 * exp(-sq((p.y - 0.62) / 0.13)) * step(p.z, 0.0); if (abs(p.y - 0.95) < 0.009) c = vec3(0.03, 0.022, 0.017); }
       if (abs(p.x) < 0.03 && p.y > 0.6 && p.y < 0.85) c *= 0.55;
     }
   } else if (code < 1.5) { c = abs(abs(p.x) - 0.0315) < 0.0065 ? vec3(0.03, 0.02, 0.015) : vec3(0.6, 0.58, 0.56); pRough = 0.15; }

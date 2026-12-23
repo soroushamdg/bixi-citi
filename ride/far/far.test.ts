@@ -3,11 +3,12 @@ import { project } from "@/lib/geo";
 import { mulberry } from "../core/build";
 import { fovOf } from "../modules/photo";
 import { ease, rayGround, standOn, uncrowd, wrap } from "./flight";
-import { CHUNK, decodeCity, decodeLand, decodeTrees, encodeCity, encodeLand, encodeTrees, maskOf, NU, NW, type Prism } from "./format";
+import { CHUNK, decodeCity, LONE, decodeLand, decodeTrees, encodeCity, encodeLand, encodeTrees, maskOf, NU, NW, type Prism } from "./format";
 import * as modern from "./lm/modern";
 import * as old from "./lm/old";
 import type { LmPart } from "./lm/kit";
 import { EXTRA, insideExtra, SITES, toLocal } from "./places";
+import { buildChunk } from "./prism";
 import { rtin } from "./rtin";
 import { RIDE_TILES } from "@/lib/ride/geo";
 
@@ -23,6 +24,12 @@ describe("files", () => {
       const o = list.find((q) => Math.abs(q.r[0] - p.r[0]) < 0.13 && Math.abs(q.r[1] - p.r[1]) < 0.13)!;
       expect(p.h).toBeCloseTo(o.h, 0); expect(p.rgb).toEqual([10, 20, 30]); expect(p.tile).toBe(5);
     }
+  });
+  it("tells a building of its own from a row, and measures roofs along the front", () => {
+    const p = (roof: number): Prism => ({ r: [10, 20, 40, 20, 40, 32, 10, 32], base: 5, foot: 1, h: 9, mat: 0, rgb: [255, 255, 255], extra: 0, n: 3, rand: 9, roof, tile: 7 });
+    const row = buildChunk([p(0)], true), lone = buildChunk([p(LONE)], true);
+    expect(row.tile[0]).toBe(7); expect(lone.tile[0]).toBe(-8); expect(lone.tile[1]).toBe(50);
+    const uv = row.mesh.uv.slice(-8); expect(Math.max(...uv)).toBeCloseTo(30); expect(Math.min(...uv)).toBeCloseTo(0);
   });
   it("keeps land and trees", () => {
     const l = { pos: new Float32Array([1, 2, 3, 4, 5, 6, 7, 8, 9]), idx: new Uint32Array([0, 1, 2]), chunks: new Int32Array([1]) };

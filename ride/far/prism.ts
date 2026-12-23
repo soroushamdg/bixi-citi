@@ -3,16 +3,16 @@ import { STYLE } from "@/lib/ride/format";
 import { KIND, MAT, MeshWriter, type Mat, type MeshData, type RGB } from "../core/mesh";
 import { BAY } from "../build/bld/blocks";
 import { triangulate } from "../build/street/geom";
-import { ROOF, type Prism } from "./format";
+import { LONE, ROOF, type Prism } from "./format";
 
-/** `tile`: per vertex, the mask index and the ground level in decimetres */
+/** `tile`: per vertex, the mask index (−1 − index for a building of its own) and the ground level in decimetres */
 export interface CityMesh { mesh: MeshData; tile: Int16Array }
 
 const ROOFS: Record<number, [Mat, RGB]> = { [ROOF.tar]: [MAT.roofTar, [255, 255, 255]], [ROOF.white]: [MAT.roofTar, [255, 255, 255]], [ROOF.metal]: [MAT.metalSheet, [206, 210, 212]], [ROOF.slate]: [MAT.slate, [226, 218, 208]], [ROOF.church]: [MAT.metalSheet, [226, 230, 232]] };
 
 export function buildChunk(list: Prism[], fine: boolean): CityMesh {
   const m = new MeshWriter(true), tile: number[] = [];
-  for (const p of list) { const n0 = m.n; prism(m, p, fine); const g = Math.round(p.base * 10); for (let i = n0; i < m.n; i++) tile.push(p.tile, g); }
+  for (const p of list) { const n0 = m.n; prism(m, p, fine); const g = Math.round(p.base * 10); const id = p.roof & LONE ? -1 - p.tile : p.tile; for (let i = n0; i < m.n; i++) tile.push(id, g); }
   return { mesh: m.finish(), tile: new Int16Array(tile) };
 }
 
@@ -34,12 +34,14 @@ function prism(m: MeshWriter, p: Prism, fine: boolean) {
     m.shade(1); m.vert(x1, top, -y1, nx, 0, nz, u, vt); m.vert(x0, top, -y0, nx, 0, nz, 0, vt);
     m.tri(a, a + 1, a + 2).tri(a, a + 2, a + 3);
   }
-  const [rm, rc] = ROOFS[p.roof] ?? ROOFS[0], ax = (r[(bi + 2) % k] - r[bi]) / (best || 1), ay = (r[(bi + 3) % k] - r[bi + 1]) / (best || 1);
-  if (p.roof === ROOF.church) { nave(m, p, ax, ay, rm, rc, mat, rand); return; }
+  const [rm, rc] = ROOFS[p.roof & 7] ?? ROOFS[0], ax = (r[(bi + 2) % k] - r[bi]) / (best || 1), ay = (r[(bi + 3) % k] - r[bi + 1]) / (best || 1);
+  if ((p.roof & 7) === ROOF.church) { nave(m, p, ax, ay, rm, rc, mat, rand); return; }
+  const ox = r[bi] * ax + r[bi + 1] * ay, oy = r[bi + 1] * ax - r[bi] * ay;
   triangulate([r], (pts, idx) => {
+    // metres along and across the longest front, so that lots and their roofs line up with the street
     m.style(rm, rc, { rand, ao: 1 });
     const v = m.n;
-    for (let i = 0; i < pts.length; i += 2) m.vert(pts[i], top, -pts[i + 1], 0, 1, 0, pts[i], pts[i + 1]);
+    for (let i = 0; i < pts.length; i += 2) m.vert(pts[i], top, -pts[i + 1], 0, 1, 0, pts[i] * ax + pts[i + 1] * ay - ox, pts[i + 1] * ax - pts[i] * ay - oy);
     for (let i = 0; i < idx.length; i += 3) m.tri(v + idx[i], v + idx[i + 1], v + idx[i + 2]);
   });
   if (fine && h > 12 && best > 14) { // plant room, as the streets' own distant houses have

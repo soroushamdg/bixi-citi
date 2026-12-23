@@ -34,8 +34,9 @@ export function skyDay(season: Season): SkyDay {
 }
 
 export const clock = (minute: number) => {
-  const m = Math.floor(minute + 1e-6) % 1440, h = Math.floor(m / 60);
-  return `${h % 12 || 12}:${String(m % 60).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+  // 24 hours, like the dashboard and the trip data beside it
+  const m = Math.floor(minute + 1e-6) % 1440;
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
 };
 export function partOfDay(season: Season, minute: number): string {
   const { alt } = skyDay(season), a = alt(minute), rising = minute < 780;

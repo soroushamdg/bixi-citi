@@ -134,6 +134,8 @@ export const createStations: ModuleFactory = (ctx): Stations => {
     for (const k of keys) { let s = holds.get(k); if (!s) holds.set(k, (s = new Set())); s.add(q); }
     q.ready = true; placed++; dirty = true;
     settle(q.rack, goal(q), rand);
+    // on maps too, the mark belongs where the docks are
+    const mark = marks[q.i]; if (mark?.id === q.s.id) { mark.x = l.x; mark.z = l.z; }
     q.tiles.forEach(solid);
   };
   /** the station's posts and bikes join the tile's own */
@@ -173,7 +175,7 @@ export const createStations: ModuleFactory = (ctx): Stations => {
       slide(q, k, p.kind === "dock" ? 1 : -1, p.kind === "dock" ? q.rack[k] : before[k]);
     }
   };
-  const remark = () => { marks = sites.map(({ s }) => ({ id: s.id, name: s.name, x: s.x, z: s.z, bikes: shown(s)?.bikes ?? -1, docks: s.cap })); };
+  const remark = () => { marks = sites.map(({ s, layout: l }) => ({ id: s.id, name: s.name, x: l?.x ?? s.x, z: l?.z ?? s.z, bikes: shown(s)?.bikes ?? -1, docks: s.cap })); };
   let seen: readonly Station[] | null = null;
   const onFeed = () => {
     const f = feed.getState();

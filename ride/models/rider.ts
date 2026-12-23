@@ -107,6 +107,7 @@ export async function loadRider(o: { light?: Lighting; season?: Season } = {}): 
   };
   // what the rider's own eyes must not see: the head, and the garment's body round it
   const own = { jacket: lit(fabric("shell", "#24344c")), parka: lit(fabric("quilt", "#2b3230")), tee: lit(fabric("jersey", "#c9c5bb")) };
+  const only = { jacket: lit(fabric("shell", "#24344c")), parka: lit(fabric("quilt", "#2b3230")), tee: lit(fabric("jersey", "#c9c5bb")) };
   const unseen: THREE.Material[] = [mats.head, mats.hair, mats.eyes, mats.gear, mats.toque, own.jacket, own.parka, own.tee];
 
   const skel = poser.skeleton, list: THREE.Mesh[] = [];
@@ -135,13 +136,65 @@ export async function loadRider(o: { light?: Lighting; season?: Season } = {}): 
     const hemK = Math.abs(x) < 0.26 ? THREE.MathUtils.smoothstep(1.02 - y, 0, 0.16) : 0;
     return d * THREE.MathUtils.smoothstep(near + (1.5 - y) * 0.6, 0.06, 0.16) + hem * hemK;
   };
-  /** sleeves first, then the body: two groups, two materials */
+  /** sleeves first, then the body: two groups, two materials. A short sleeve hangs on the shoulder nearly all the way: `none` counts it with the body */
   const armBones = new Set(f.bones.flatMap((b, i) => (/^(upperarm|lowerarm|wrist)/.test(b.name) ? [i] : [])));
-  const split = (g: THREE.BufferGeometry) => {
+  const split = (g: THREE.BufferGeometry, none = false) => {
     const ix = g.index!, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, arm: number[] = [], body: number[] = [];
-    const isArm = (v: number) => { let w = 0; for (let k = 0; k < 4; k++) if (armBones.has(si.getComponent(v, k))) w += sw.getComponent(v, k); return w > 0.985; };
+    const isArm = (v: number) => { let w = 0; for (let k = 0; k < 4; k++) if (armBones.has(si.getComponent(v, k))) w += sw.getComponent(v, k); return !none && w > 0.985; };
     for (let i = 0; i < ix.count; i += 3) { const t = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)]; (t.every(isArm) ? arm : body).push(...t); }
     g.setIndex([...arm, ...body]); g.clearGroups(); g.addGroup(0, arm.length, 0); g.addGroup(arm.length, body.length, 1);
+    return g;
+  };
+  /**
+   * What the rider's own eyes see of an arm ends at the shoulder, and a turn of the head would show the cut. A third group carries
+   * the arm on a little and rounds it off. Only drawn in first person: the body covers the place otherwise.
+   */
+  const ROUND = [[0, 1], [0.02, 1], [0.05, 0.95], [0.08, 0.8], [0.1, 0.55], [0.11, 0.25], [0.112, 0]];
+  /** on a bare arm it is the short sleeve itself: a hem, then cloth up to the shoulder */
+  const SHORT = [[0, 1], [0.004, 1.13], [0.05, 1.2], [0.11, 1.22], [0.16, 1.08], [0.19, 0.7], [0.2, 0]];
+  const stump = (g: THREE.BufferGeometry, shape = ROUND, reach = 0.14, inner = 0) => {
+    const arm = g.groups[0] ?? { start: 0, count: g.index!.count }, ix = Array.from(g.index!.array), p = g.attributes.position, n0 = p.count;
+    if (!g.groups.length) g.addGroup(0, ix.length, 0);
+    const key = new Map<string, number>(), weld = Array.from({ length: n0 }, (_, i) => { const k = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 5000)).join(); if (!key.has(k)) key.set(k, i); return key.get(k)!; });
+    const edges = new Map<string, [number, number]>();
+    for (let i = arm.start; i < arm.start + arm.count; i += 3) for (let k = 0; k < 3; k++) {
+      const a = weld[ix[i + k]], b = weld[ix[i + ((k + 1) % 3)]];
+      if (a === b) continue;
+      if (!edges.delete(`${b},${a}`)) edges.set(`${a},${b}`, [a, b]);
+    }
+    const from: number[] = [], add: number[] = [], pos: number[] = [], tris: number[] = [], start = ix.length;
+    for (const side of ["L", "R"]) {
+      const sh = new THREE.Vector3(...f.bones[poser.id(`upperarm01.${side}`)].head), dir = sh.clone().sub(new THREE.Vector3(...f.bones[poser.id(`lowerarm01.${side}`)].head)).normalize();
+      const rim = [...edges.values()].filter(([a]) => Math.sign(p.getX(a)) === Math.sign(sh.x) && new THREE.Vector3().fromBufferAttribute(p, a).distanceTo(sh) < reach && Math.abs(p.getX(a)) > inner);
+      if (rim.length < 5) continue;
+      const ids = [...new Set(rim.flat())], c = new THREE.Vector3(), v = new THREE.Vector3(), rings: Array<Map<number, number>> = [];
+      ids.forEach((i) => c.add(v.fromBufferAttribute(p, i))); c.multiplyScalar(1 / ids.length);
+      // a round shoulder; the ragged cut is evened out on the way
+      for (const [l, k] of shape) {
+        const ring = new Map<number, number>();
+        for (const i of ids) {
+          v.fromBufferAttribute(p, i);
+          if (l) { v.sub(c); v.addScaledVector(dir, -v.dot(dir)).multiplyScalar(k).add(c).addScaledVector(dir, l); }
+          ring.set(i, n0 + from.length); from.push(i); pos.push(v.x, v.y, v.z); add.push(l);
+        }
+        rings.push(ring);
+      }
+      for (let j = 0; j + 1 < rings.length; j++) for (const [a, b] of rim) { const A = rings[j], B = rings[j + 1]; tris.push(A.get(b)!, A.get(a)!, B.get(a)!, A.get(b)!, B.get(a)!, B.get(b)!); }
+    }
+    const bone = ["L", "R"].map((q) => poser.id(`upperarm01.${q}`));
+    for (const [name, a] of Object.entries(g.attributes) as Array<[string, THREE.BufferAttribute]>) {
+      const z = a.itemSize, T = a.array.constructor as new (n: number) => THREE.TypedArray, out = new T(a.array.length + from.length * z);
+      out.set(a.array);
+      from.forEach((i, q) => {
+        for (let k = 0; k < z; k++) out[(n0 + q) * z + k] = a.array[i * z + k];
+        if (name === "position") for (let k = 0; k < 3; k++) out[(n0 + q) * 3 + k] = pos[q * 3 + k];
+        if (add[q] && name === "limb") out[n0 + q] -= add[q];
+        if (add[q] && name === "skinIndex") out[(n0 + q) * 4] = p.getX(i) < 0 ? bone[0] : bone[1];
+        if (add[q] && name === "skinWeight") out.set([255, 0, 0, 0], (n0 + q) * 4);
+      });
+      g.setAttribute(name, new THREE.BufferAttribute(out, z, a.normalized));
+    }
+    g.setIndex([...ix, ...tris]); g.addGroup(start, tris.length, 2);
     return g;
   };
   /** pulls a sleeve back from the hand so it ends `back` metres before the wrist, and gathers it there */
@@ -166,9 +219,9 @@ export async function loadRider(o: { light?: Lighting; season?: Season } = {}): 
     head: add(f.geometry("head"), mats.head, "head"), eyes: add(f.geometry("eyes"), mats.eyes, "eyes"), hair: add(f.geometry("hair"), mats.hair, "hair"),
     jeans: add(f.geometry("jeans"), mats.jeans, "jeans"),
     shoes: add(f.geometry("shoes"), mats.shoes, "shoes"),
-    tee: add(split(sleeve(f.geometry("tee"))), [mats.tee, own.tee], "tee"), arms: add(f.geometry("arms"), mats.skin, "arms"), hands: add(f.geometry("hands"), mats.skin, "hands"),
-    jacket: add(split(sleeve(cuff(inflate(f.geometry("top"), loose(0.009, 0.008)), 0.012, 0.24))), [mats.jacket, own.jacket], "jacket"),
-    parka: add(split(sleeve(cuff(inflate(f.geometry("top"), loose(0.023, 0.012)), 0.018, 0.2))), [mats.parka, own.parka], "parka"),
+    tee: add(split(sleeve(f.geometry("tee")), true), [mats.tee, own.tee], "tee"), arms: add(stump(sleeve(f.geometry("arms")), SHORT, 0.3, 0.19), [mats.skin, mats.skin, only.tee], "arms"), hands: add(f.geometry("hands"), mats.skin, "hands"),
+    jacket: add(stump(split(sleeve(cuff(inflate(f.geometry("top"), loose(0.009, 0.008)), 0.012, 0.24)))), [mats.jacket, own.jacket, only.jacket], "jacket"),
+    parka: add(stump(split(sleeve(cuff(inflate(f.geometry("top"), loose(0.023, 0.012)), 0.018, 0.2)))), [mats.parka, own.parka, only.parka], "parka"),
     gloves: add(withLimb(inflate(f.geometry("hands"), (_, y) => 0.0016 + 0.006 * THREE.MathUtils.smoothstep(y - wristY, 0.0, 0.03))), mats.glove, "gloves"),
   };
   const hood = boneMesh(hoodie(neck), own.jacket, "spine01", "hood"), collar = boneMesh(parkaCollar(neck), own.parka, "spine01", "collar");
@@ -187,6 +240,7 @@ export async function loadRider(o: { light?: Lighting; season?: Season } = {}): 
     helmet.visible = !w; M.hair.visible = false;
     // the head stays in the shadow pass: only its colour is withheld
     for (const m of unseen) { m.colorWrite = !first; m.depthWrite = !first; }
+    for (const m of Object.values(only)) m.visible = first;
   };
   dress();
   return {
@@ -195,7 +249,7 @@ export async function loadRider(o: { light?: Lighting; season?: Season } = {}): 
     dress(v) { season = v; dress(); },
     setFirstPerson(on) { if (on !== first) { first = on; dress(); } },
     eye: (out) => poser.eye(out),
-    dispose() { list.forEach((m) => m.geometry.dispose()); [...Object.values(mats), ...Object.values(own)].forEach((m) => m.dispose()); [skinT, jeansT, clothN, shoesT, hairT].forEach((t) => t.dispose()); skel.dispose(); },
+    dispose() { list.forEach((m) => m.geometry.dispose()); [...Object.values(mats), ...Object.values(own), ...Object.values(only)].forEach((m) => m.dispose()); [skinT, jeansT, clothN, shoesT, hairT].forEach((t) => t.dispose()); skel.dispose(); },
   };
 }
 

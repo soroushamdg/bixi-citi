@@ -22,7 +22,7 @@ import { fill } from "../build/street/raster";
 import { SPECIES } from "../trees/species";
 import { areaOf, grow, simplify, toPath, union } from "../../scripts/ride/clip";
 import { insideExtra, SMALL } from "./places";
-import { encodeCity, encodeLand, maskOf, NEAR, ROOF, WIDE, type FarBridge, type Prism, type Rect } from "./format";
+import { encodeCity, encodeLand, LONE, maskOf, NEAR, ROOF, WIDE, type FarBridge, type Prism, type Rect } from "./format";
 import { rtin } from "./rtin";
 
 const OUT = "public/ride/far", t0 = Date.now(), log = (s: string) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s ${s}`);
@@ -96,7 +96,7 @@ const ringOf = (p: Path, tol: number): number[] | null => {
 const storey = (fh: number) => Math.max(0, Math.min(15, Math.round((fh - 2.6) / 0.2)));
 interface Part { path: Path; area: number; h: number; base: number; foot: number; mat: number; rgb: readonly [number, number, number]; style: number; fh: number; n: number; rand: number; roof: number; tile: number }
 const footOf = (r: Path, base: number) => { let lo = base; for (const p of r) lo = Math.min(lo, ground(p.X / 1000, p.Y / 1000)); return base - lo + 1.5; };
-const put = (path: Path, p: Part, tol: number) => { const r = ringOf(path, tol); if (r) prisms.push({ r, base: p.base, foot: Math.max(p.foot, footOf(path, p.base)), h: p.h, mat: p.mat, rgb: p.rgb, extra: p.style | (storey(p.fh) << 4), n: p.n, rand: p.rand, roof: p.roof, tile: p.tile }); };
+const put = (path: Path, p: Part, tol: number, lone = LONE) => { const r = ringOf(path, tol); if (r) prisms.push({ r, base: p.base, foot: Math.max(p.foot, footOf(path, p.base)), h: p.h, mat: p.mat, rgb: p.rgb, extra: p.style | (storey(p.fh) << 4), n: p.n, rand: p.rand, roof: p.roof | lone, tile: p.tile }); };
 /** take back what closing the gaps added, then shave off porches and back sheds thinner than twice `open` */
 const tidy = (a: Path[], gap: number, open: number) => (open ? grow(grow(a, -gap - open), open) : grow(a, -gap));
 /** the smallest box round a ring, turned with its longest side */
@@ -120,7 +120,7 @@ function merge(list: Part[], gap: number, tol: number, min: number, step: number
     const xs = ring.map((v) => v.X), ys = ring.map((v) => v.Y), x0 = Math.min(...xs) - 1500, x1 = Math.max(...xs) + 1500, y0 = Math.min(...ys) - 1500, y1 = Math.max(...ys) + 1500;
     for (const p of l) { const c = p.path[0]; if (c.X < x0 || c.X > x1 || c.Y < y0 || c.Y > y1) continue; h += p.h * p.area; base += p.base * p.area; a += p.area; if (-p.area < bd) { bd = -p.area; best = p; } }
     if (!a) continue;
-    put(ring, { ...best, h: h / a, base: base / a }, tol);
+    put(ring, { ...best, h: h / a, base: base / a }, tol, 0);
   }
 }
 const fine: Prism[] = [], coarse: Prism[] = [];

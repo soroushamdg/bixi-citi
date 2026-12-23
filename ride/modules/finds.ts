@@ -165,11 +165,19 @@ export const createFinds: ModuleFactory = (ctx): RideModule => {
     return s;
   })();
   let warm = -1, chimed = -1;
-  /** where the glint sits: on the find's own prop if one is close, otherwise at eye height over the spot */
+  /** glints only on something that stands there; a find that is a view or a place just sounds */
+  let shiny = false;
+  /** on top of the find's own thing if one is close, otherwise (for the sound) at eye height over the spot */
   const sit = (i: number) => {
-    let bx = judge.x[i], bz = judge.z[i], h = 1.3, d = 18;
-    for (const a of at) { if (!a.on || a.p.move) continue; const q = Math.hypot(a.x - judge.x[i], a.z - judge.z[i]); if (q < d) { d = q; bx = a.x; bz = a.z; h = a.p.up === undefined ? 0.95 : a.p.up + 1; } }
-    spark.position.set(bx, world.surfaceAt(bx, bz).y + h, bz);
+    let d = 18, of: (typeof at)[number] | null = null;
+    for (const a of at) { if (!a.on || a.p.move) continue; const q = Math.hypot(a.x - judge.x[i], a.z - judge.z[i]); if (q < d) { d = q; of = a; } }
+    shiny = !!of;
+    if (!of) { spark.position.set(judge.x[i], world.surfaceAt(judge.x[i], judge.z[i]).y + 1.3, judge.z[i]); return; }
+    const V = propModel(of.p).position, h = (of.p.heading * Math.PI) / 180, c = Math.cos(h), s = Math.sin(h);
+    let k = 0;
+    for (let q = 3; q < V.length; q += 3) if (V[q + 1] > V[k + 1]) k = q;
+    const y = of.p.up === undefined ? world.surfaceAt(of.x, of.z).y : world.groundY(of.x, of.z) + of.p.up;
+    spark.position.set(of.x + V[k] * c - V[k + 2] * s, y + V[k + 1] + 0.012, of.z + V[k] * s + V[k + 2] * c);
   };
   const cue = () => {
     const i = judge.warm(m, WARM, open);
@@ -218,10 +226,15 @@ export const createFinds: ModuleFactory = (ctx): RideModule => {
       if (movers.length) stir();
       if ((wait += dt) >= EVERY) { slow = wait; wait = 0; if (riding()) read(slow); }
       if ((quiet -= dt) <= 0 && queue.length && riding()) hand();
-      const mat = spark.material, want = warm >= 0 && open(warm) ? 0.16 + 0.5 * Math.max(0, Math.sin(t * 1.35)) ** 6 : 0;
-      mat.opacity += (want - mat.opacity) * Math.min(1, dt * 4);
-      spark.visible = mat.opacity > 0.01;
-      if (spark.visible) spark.scale.setScalar(0.5 + mat.opacity * 0.6);
+      // light catching an edge: a tenth of a second or two, every five seconds or so
+      const beat = t / 5.3 + 0.31 * Math.sin(t * 0.11), f = (beat - Math.floor(beat)) * 5.3, near = shiny && warm >= 0 && open(warm);
+      const flash = near ? Math.max(0, 1 - Math.abs(f - 0.16) / 0.16) + 0.45 * Math.max(0, 1 - Math.abs(f - 0.5) / 0.1) : 0;
+      spark.visible = flash > 0.01;
+      if (spark.visible) {
+        const far = spark.position.distanceTo(ctx.camera.position);
+        // a point of light: hardly larger than the pixel it needs to be seen
+        spark.material.opacity = flash * 0.9; spark.material.rotation = beat * 0.7; spark.scale.setScalar((0.05 + 0.008 * Math.min(far, 25)) * (0.6 + 0.4 * flash));
+      }
     },
     retune() { dirty = true; since = Infinity; },
     dispose() { for (const f of off) f(); clear(); ctx.scene.remove(group, spark); spark.material.map?.dispose(); spark.material.dispose(); },

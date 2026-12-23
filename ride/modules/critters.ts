@@ -46,7 +46,7 @@ export const createCritters: ModuleFactory = (ctx) => {
     inject(s); s.uniforms.uEyes = eyes;
     s.vertexShader = s.vertexShader.replace("#include <beginnormal_vertex>", "#define POSED\npose();\nvec3 objectNormal = cNor;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vCol; varying float vEye; uniform float uEyes;")
-      .replace("#include <color_fragment>", "diffuseColor.rgb = pow(vCol, vec3(2.2));")
+      .replace("#include <color_fragment>", "diffuseColor.rgb = pow(max(vCol, vec3(0.0)), vec3(2.2));")
       .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vEye * uEyes * vec3(0.5, 0.62, 0.3);");
   };
   mat.customProgramCacheKey = () => "critter";

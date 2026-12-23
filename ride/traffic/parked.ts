@@ -50,3 +50,7 @@ export function fillRow(r: Row, park: ArrayLike<ArrayLike<number>>, u: number, w
     r.seed[i] = hash(p[0], p[1], T + 11 + e); r.hue[i] = hash(p[0], p[1], T + 13 + e);
   }
 }
+
+/** numbers of the bodies others bump into (World.body): parked cars and driving ones */
+export const PARKED = 4_000_000, MOVING = 5_000_000;
+export const isParked = (ref: number | undefined) => ref !== undefined && ref >= PARKED && ref < MOVING;

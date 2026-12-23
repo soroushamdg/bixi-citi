@@ -19,12 +19,59 @@ uniform sampler2D farHigh;
 uniform float farSteps;
 float farTop(highp vec2 p, float lod) { highp vec2 q = (p - vec2(${f(HIGH.x0)}, ${f(HIGH.y0)})) * ${f(1 / HIGH.w)}; return q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0 ? 0.0 : textureLod(farHigh, q, lod).r * ${f(HIGH.k * 255)}; }
 /** w world, h height over the ground there */
-float farSun(highp vec3 w, float h, float jitter) {
+float farSun(highp vec3 w, float h) {
   if (farSteps < 1.0) return 1.0;
   vec2 d = vec2(rideSunDir.x, -rideSunDir.z); float l = length(d), t = rideSunDir.y / max(l, 1e-3); d /= max(l, 1e-3);
-  float s = 1.0, q = 7.0 + 6.0 * jitter; highp vec2 p = vec2(w.x, -w.z);
-  for (float i = 0.0; i < farSteps; i++) { s = min(s, 1.0 - clamp((farTop(p + d * q, 0.0) - h - q * t - 1.5) * 0.3, 0.0, 1.0)); q *= 1.42; if (h + q * t > 200.0) break; }
+  float s = 1.0, q = 5.5; highp vec2 p = vec2(w.x, -w.z);
+  // farther casters are read from softer pictures: the edge widens with distance and no step shows
+  for (float i = 0.0; i < farSteps; i++) { s = min(s, 1.0 - clamp((farTop(p + d * q, clamp(log2(q * 0.028), 0.0, 2.2)) - h - q * t - 1.0) * 0.4, 0.0, 1.0)); q *= 1.46; if (h + q * t > 200.0) break; }
   return s;
+}
+/** how much sky the neighbours leave a point at height h over the ground */
+float farSkyOpen(highp vec2 p, float h) {
+  float a = farTop(p, 1.6) - h, b = farTop(p, 3.4) - h;
+  return 1.0 - 0.38 * clamp(a * 0.09, 0.0, 1.0) - 0.34 * clamp(b * 0.09 + 0.1, 0.0, 1.0);
+}`;
+
+/** roofs of the city: every building its own, by what people really lay on flat ones. h: a number of its own, m: metres over the roof, px: metres a pixel */
+export const ROOF_PARS = /* glsl */ `
+vec3 farRoof(vec3 tex, float h, vec2 m, float px, inout float ro) {
+  float l = clamp(dot(tex, vec3(0.33)) / 0.13, 0.55, 1.6), k = h1(h * 3.17 + 0.3), b = h1(h * 5.3 + 1.9);
+  // tar and gravel, old and new; grey and white membranes; now and then a red or a green one
+  vec3 c = k < 0.3 ? vec3(0.036, 0.036, 0.040) * (0.8 + 0.7 * b) : k < 0.52 ? mix(vec3(0.120, 0.110, 0.096), vec3(0.185, 0.172, 0.150), b) : k < 0.72 ? mix(vec3(0.082, 0.086, 0.094), vec3(0.150, 0.156, 0.166), b)
+    : k < 0.86 ? mix(vec3(0.42, 0.42, 0.41), vec3(0.66, 0.66, 0.645), b) : k < 0.965 ? mix(vec3(0.105, 0.058, 0.042), vec3(0.16, 0.10, 0.072), b) : vec3(0.085, 0.135, 0.115);
+  float near = clamp(1.6 - px * 1.1, 0.0, 1.0);
+  c *= mix(1.0, l, 0.7) * (0.86 + 0.28 * texture2D(rideNoise, m * 0.031 + h).r);
+  if (near > 0.0) {
+    // hatches, skylights and vents, each with a little shade beside it
+    vec2 g = m / vec2(4.6, 5.8), i = floor(g), q = (g - i - 0.5) * vec2(4.6, 5.8) + (vec2(h1(i.x * 3.1 + i.y * 7.7 + h), h1(i.x * 9.2 + i.y * 1.3 + h)) - 0.5) * 2.4;
+    float r = h1(i.x * 5.7 + i.y * 13.1 + h * 2.0);
+    if (r > 0.62) {
+      vec2 s = r > 0.9 ? vec2(0.95, 0.75) : vec2(0.42, 0.42);
+      float box = cov(q.x, -s.x, s.x, px) * cov(q.y, -s.y, s.y, px), shade = cov(q.x - 0.5, -s.x, s.x, px) * cov(q.y - 0.5, -s.y, s.y, px);
+      c = mix(c * (1.0 - 0.55 * shade * near), r > 0.78 ? vec3(0.42, 0.43, 0.44) : vec3(0.05, 0.055, 0.06), box * near);
+    }
+  }
+  ro = k > 0.72 && k < 0.86 ? 0.7 : 0.92;
+  return c;
+}`;
+
+/** walls of a merged row: one front after another, each with its own brick */
+export const FRONT_PARS = /* glsl */ `
+vec3 farFront(vec3 tint, float h) {
+  float k = h1(h * 2.71 + 0.7), b = 0.8 + 0.42 * h1(h * 7.9 + 0.2);
+  return tint * b * (k < 0.3 ? vec3(1.06, 0.95, 0.88) : k < 0.55 ? vec3(1.32, 0.84, 0.68) : k < 0.78 ? vec3(0.66, 0.6, 0.58) : k < 0.91 ? vec3(1.42, 1.32, 1.14) : vec3(1.7, 1.78, 1.8));
+}`;
+
+/** the last kilometres of air: what the distance loses to the sky right behind it, so land and sky meet without a line. Needs SKY_PARS. */
+export const HAZE_PARS = /* glsl */ `
+vec3 farHaze(vec3 col, highp vec3 w) {
+  highp vec3 v = w - cameraPosition; float d = length(v) * (1.0 + 0.35 * rideNight.z);
+  if (d < 2500.0) return col;
+  vec3 h = farSkyTable(normalize(vec3(v.x, 0.0, v.z))) + rideNight.x * vec3(0.0282, 0.0253, 0.034);
+  float k = 1.0 - exp(-pow((d - 2500.0) / 24000.0, 1.7));
+  // the first veils are blue, only the last is the colour of the horizon
+  return mix(col, h * mix(vec3(0.62, 0.80, 1.06), vec3(1.0), smoothstep(0.25, 0.95, k)), k);
 }`;
 
 export const SKY_PARS = /* glsl */ `
@@ -86,8 +133,8 @@ vec3 farWater(highp vec3 w, float still, float open) {
     highp vec2 g = (w.xz + h * float(i * i) * 7.0 - rideFieldFar.xy) * rideFieldFar.z;
     if (max(abs(g.x), abs(g.y)) < 0.49) col += textureLod(rideLampA, vec2(g.x * 0.5 + 0.75, g.y + 0.5), 0.0).rgb * 0.16 / float(i) * (0.6 + 6.0 * abs(rp.x));
   }
-  float shoal = texture2D(rideNoise, w.xz * 0.0009 + 0.3).r;
-  vec3 body = mix(vec3(0.010, 0.026, 0.024), vec3(0.020, 0.036, 0.027), shoal) * mix(vec3(1.0), vec3(1.1, 0.95, 0.6), still);
+  float shoal = texture2D(rideNoise, w.xz * 0.0009 + 0.3).r, gust = texture2D(rideNoise, w.xz * vec2(0.00041, 0.00017) + rideNight.w * 0.0002).g;
+  vec3 body = mix(mix(vec3(0.006, 0.026, 0.053), vec3(0.012, 0.038, 0.058), shoal) * (0.75 + 0.5 * gust), vec3(0.017, 0.030, 0.017), still);
   col = col * F + body * (1.0 - F) * (amb * 0.75 + uSun * max(uSunTrue.y, 0.0) * 0.5 * open);
   // the sun's (or the moon's) path: slopes that would mirror it into your eye
   vec3 L = uSunTrue; vec3 lc = uSun; if (uMoon > 0.0) { L = uMoonDir; lc = vec3(0.09, 0.1, 0.13) * uMoon; }
@@ -95,12 +142,14 @@ vec3 farWater(highp vec3 w, float still, float open) {
     vec3 hv = normalize(L - v); vec2 m = hv.xz / max(hv.y, 0.05) - rp * 1.6; float s2 = mix(0.0042, 0.0011, still);
     float D = exp(-dot(m, m) / s2) / (3.1416 * s2 * 4.0);
     float gl = d < 500.0 ? smoothstep(0.35, 0.8, texture2D(rideNoise, w.xz * 0.9 + rideNight.w * 0.13).a) * 1.6 : 1.0;
-    col += lc * min(D, 14.0) * (0.02 + 0.98 * pow(1.0 - max(dot(hv, -v), 0.0), 5.0)) * open * gl;
+    // from high up every wave is a mirror for a moment: a wide, broken shimmer round the bright path
+    if (d > 500.0) D += exp(-dot(m, m) * 0.5) * 3.0 * smoothstep(0.5, 0.85, texture2D(rideNoise, w.xz * 0.011 + rideNight.w * 0.004).g * 0.6 + texture2D(rideNoise, w.zx * 0.037 - rideNight.w * 0.007).r * 0.45 + 0.2 * (gust - 0.5)) * (1.0 - still) * step(uMoon, 0.0);
+    col += lc * min(D, 14.0) * (0.02 + 0.98 * pow(1.0 - clamp(dot(hv, -v), 0.0, 1.0), 5.0)) * open * gl;
   }
   if (rideNight.z > 0.0) {
     // ponds freeze over; the river carries floes along its banks
-    float a = texture2D(rideNoise, w.xz * 0.006).r + 0.35 * texture2D(rideNoise, w.xz * 0.05).r;
-    float ice = max(still, smoothstep(0.71, 0.76, a)) * rideNight.z;
+    float a = texture2D(rideNoise, w.xz * 0.0021).r + 0.35 * texture2D(rideNoise, w.xz * 0.034).r;
+    float ice = max(still, smoothstep(0.68, 0.86, a)) * rideNight.z;
     vec3 white = mix(vec3(0.42, 0.5, 0.56), vec3(0.75, 0.8, 0.85), smoothstep(0.35, 0.7, texture2D(rideNoise, w.xz * 0.03 + 0.4).r));
     col = mix(col, white * (amb * 0.318 + uSun * max(uSunTrue.y, 0.0) * 0.318 * open), ice * 0.92);
   }
@@ -140,12 +189,13 @@ float farWet = 0.0, farOpen = 1.0;
   vec2 e = abs(a - 0.5), e2 = abs(b - 0.5); vec3 m = max(e.x, e.y) < 0.499 ? mn : mw;
   if (max(e2.x, e2.y) > 0.499) m = vec3(0.04, 0.3, 0.8);
   farWet = 1.0 - smoothstep(0.2, 0.3, m.b);
-  float street = smoothstep(0.12, 0.62, m.r), tree = smoothstep(0.2, 0.62, m.g + (texture2D(rideNoise, farP * 0.031).r - 0.5) * 0.35), grass = smoothstep(0.55, 0.95, m.b);
+  float street = smoothstep(0.3, 0.72, m.r), walk = smoothstep(0.08, 0.26, m.r) * (1.0 - smoothstep(0.34, 0.6, m.r)), tree = smoothstep(0.2, 0.62, m.g + (texture2D(rideNoise, farP * 0.031).r - 0.5) * 0.35), grass = smoothstep(0.55, 0.95, m.b);
   vec3 n1 = texture2D(rideNoise, farP * 0.017).rgb;
-  vec3 yard = mix(vec3(0.125, 0.12, 0.11), vec3(0.205, 0.195, 0.175), n1.r);
-  vec3 lawn = mix(vec3(0.062, 0.095, 0.028), vec3(0.098, 0.125, 0.042), n1.g) * farSeason.x + mix(vec3(0.115, 0.108, 0.038), vec3(0.15, 0.128, 0.052), n1.g) * farSeason.y + vec3(0.13, 0.12, 0.09) * farSeason.z;
+  vec3 yard = mix(vec3(0.074, 0.078, 0.056), vec3(0.132, 0.122, 0.098), n1.r);
+  vec3 lawn = mix(vec3(0.062, 0.095, 0.028), vec3(0.098, 0.125, 0.042), n1.g) * farSeason.x + mix(vec3(0.052, 0.082, 0.022), vec3(0.108, 0.112, 0.036), n1.g) * farSeason.y + vec3(0.13, 0.12, 0.09) * farSeason.z;
   vec3 col = mix(yard, lawn, grass);
-  col = mix(col, vec3(0.078, 0.078, 0.082) * (0.85 + 0.3 * n1.g), street);
+  col = mix(col, vec3(0.19, 0.185, 0.172), walk * 0.75);
+  col = mix(col, vec3(0.046, 0.047, 0.051) * (0.85 + 0.3 * n1.g), street);
   // open country past the pictures: fields in long strips
   float fld = smoothstep(9000.0, 15000.0, max(abs(farP.x), abs(farP.y))) * grass * (1.0 - tree);
   col = mix(col, col * (0.75 + 0.6 * rideHash(floor(vec2(farP.x * 0.8 + farP.y * 0.6, farP.y * 0.8 - farP.x * 0.6) / vec2(140.0, 620.0)))), fld);
@@ -156,12 +206,11 @@ float farWet = 0.0, farOpen = 1.0;
   normal = normalize(normal + (viewMatrix * vec4(cr.x, 0.0, -cr.y, 0.0)).xyz * tree * 1.5);
   diffuseColor.rgb = col;
   roughnessFactor = 0.95;
-  float shut = clamp(farTop(farP, 2.6) * 0.055, 0.0, 1.0);
-  rideAO = mix(1.0 - 0.55 * shut, 0.72 + 0.5 * cr.x, tree * 0.8);
+  rideAO = mix(farSkyOpen(farP, 0.0), 0.72 + 0.5 * cr.x, tree * 0.8);
   rideSnowK = mix(mix(0.95, 0.2, street), 0.13, tree);
-  farOpen = farSun(vRideW, tree * 6.0, farDither());
+  farOpen = farSun(vRideW, tree * 6.0);
   // streets glow by night, long after single lamps are too small to see
-  totalEmissiveRadiance += rideNight.y * street * (1.0 - 0.7 * tree) * vec3(1.0, 0.56, 0.24) * (0.028 + 0.02 * farSeason.z) * smoothstep(350.0, 900.0, dist);
+  totalEmissiveRadiance += rideNight.y * street * (1.0 - 0.7 * tree) * vec3(1.0, 0.56, 0.24) * (0.028 + 0.02 * farSeason.z) * (0.7 + 0.5 * smoothstep(0.3, 0.75, texture2D(rideNoise, farP * 0.019 + 0.4).g)) * smoothstep(350.0, 900.0, dist);
 }`;
 
 /** crowns as shaded balls: one point a tree. Goes with the light's PARS and SKY_PARS. */
@@ -172,7 +221,7 @@ varying highp vec3 vRideW; varying vec3 vC; flat varying vec2 vS;
 ${MASK_PARS}
 void main() {
   vec3 w = vec3(position.x * 0.5, position.z * 0.25, -position.y * 0.5); float r = colour.a * 25.5;
-  vRideW = w; vC = pow(colour.rgb, vec3(2.2)) * 0.62; vS = vec2(farShown(vec2(w.x, -w.z)), fract(position.x * 0.37 + position.y * 0.71));
+  vRideW = w; vC = pow(colour.rgb, vec3(2.2)); vC = mix(vec3(dot(vC, vec3(0.3, 0.6, 0.1))), vC, 0.82) * 0.5; vS = vec2(farShown(vec2(w.x, -w.z)), fract(position.x * 0.37 + position.y * 0.71));
   vec4 p = viewMatrix * vec4(w, 1.0); gl_Position = projectionMatrix * p; ${SQUEEZE}
   // the streets' own far trees are upright pictures, thin from above: on the map these crowns fill them out
   vS.x = max(vS.x, farSeason.w * smoothstep(500.0, 850.0, -p.z));
@@ -183,7 +232,7 @@ void main() {
 export const treeFrag = (pars: string) => /* glsl */ `
 ${pars}
 varying vec3 vC; flat varying vec2 vS;
-${DITHER}${HIGH_PARS}${SKY_PARS}
+${DITHER}${HIGH_PARS}${SKY_PARS}${HAZE_PARS}
 uniform vec4 farSeason;
 void main() {
   if (vS.x <= farDither()) discard;
@@ -193,11 +242,14 @@ void main() {
   if (farSeason.z > 0.5 && fract(farDither() + vS.y) > 0.5 - 0.25 * r2) discard; // bare crowns: you see through
   vec3 n = vec3(q.x, -q.y, sqrt(max(0.0, 1.0 - r2))) + vec3(lump, 0.0) * 1.1 * smoothstep(0.4, 0.05, px);
   n = normalize(vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * n.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * n.y + vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) * n.z);
-  float s = farSun(vRideW, 6.0, farDither()), up = 0.55 + 0.45 * n.y;
-  vec3 sun = uMoon > 0.0 ? uMoon * vec3(0.055, 0.075, 0.125) : uSun;
+  float s = farSun(vRideW, 6.0), up = 0.55 + 0.45 * n.y;
+  vec3 sun = uMoon > 0.0 ? uMoon * vec3(0.055, 0.075, 0.125) : uSun * (1.0 + 0.3 * farSeason.w);
+  // woods turn hill by hill, not tree by tree
+  float turn = texture2D(rideNoise, vRideW.xz * 0.0016).r;
+  vec3 leafC = vC * (farSeason.y > 0.5 ? mix(vec3(0.5, 0.84, 0.6), vec3(0.95, 0.88, 0.85), smoothstep(0.38, 0.66, turn)) : vec3(0.85 + 0.3 * turn));
   float hollow = 1.0 + leaf * 2.2 * smoothstep(0.2, 0.05, px); // gaps between boughs
   // some light comes through a crown, so the shaded side is not black
-  vec3 col = vC * (rideAmbient(n) * up + sun * s * (max(dot(n, rideSunDir), 0.0) * 0.8 + 0.16)) * 0.318 * clamp(hollow, 0.35, 1.5);
+  vec3 col = leafC * (rideAmbient(n) * up + sun * s * (max(dot(n, rideSunDir), 0.0) * 0.8 + 0.16)) * 0.318 * clamp(hollow, 0.35, 1.5);
   col += vC * vec3(1.0, 0.6, 0.3) * rideNight.y * 0.05 * smoothstep(0.3, -0.6, n.y);
-  gl_FragColor = vec4(rideAir(col, vRideW), 1.0);
+  gl_FragColor = vec4(farHaze(rideAir(col, vRideW), vRideW), 1.0);
 }`;

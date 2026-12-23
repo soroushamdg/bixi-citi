@@ -77,6 +77,7 @@ export function createWorld(scene: THREE.Scene, index: RideIndex, terrain: RideT
   /** finished builds: one at a time travels to the card, a slice a frame, and then takes its place */
   const done: Array<{ t: Tile; job: number; lod: Lod; built: TileBuilt; mesh: CellMesh | null; went: number }> = [];
   pool.forEach((p) => {
+    p.w.onerror = (e) => console.error("tile worker", e.message);
     p.w.onmessage = ({ data }: MessageEvent<{ id: number; tile: RideTile | null; built?: TileBuilt; error?: string }>) => {
       p.busy--;
       const j = jobs.get(data.id);

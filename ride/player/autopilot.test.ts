@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTrack, leanFor, pace } from "./autopilot";
+import { createManners, createTrack, leanFor, pace, type InTheWay } from "./autopilot";
 
 /** 100 m north, then 100 m east */
 const CORNER = Float32Array.from([0, 0, 0, -100, 100, -100]);
@@ -43,5 +43,27 @@ describe("autopilot", () => {
     expect(createTrack([])).toBeNull();
     expect(createTrack([1, 1, 1, 1])).toBeNull();
     expect(createTrack([NaN, 0, NaN, 1])).toBeNull();
+  });
+});
+
+describe("manners of the bike that rides by itself", () => {
+  const run = (list: InTheWay[], seconds: number, m = createManners()) => { for (let t = 0; t < seconds; t += 0.05) m.read(list, 0.05); return m; };
+  it("moves over for a parked car instead of waiting for it", () => {
+    const m = run([{ still: true, push: -0.3 }], 1);
+    expect(m.blocked).toBe(false);
+    expect(m.side).toBeLessThan(-0.3);
+    run([], 8, m);
+    expect(m.side).toBe(0);
+  });
+  it("waits for somebody crossing, but not for ever", () => {
+    const m = run([{ still: false, push: 0.2 }], 3);
+    expect(m.blocked).toBe(true);
+    expect(m.side).toBe(0);
+    run([{ still: false, push: 0.2 }], 5, m);
+    expect(m.blocked).toBe(false);
+    expect(m.side).toBeGreaterThan(0);
+    // the next one is waited for again
+    run([], 2, m);
+    expect(run([{ still: false, push: 0.2 }], 0.2, m).blocked).toBe(true);
   });
 });

@@ -10,7 +10,6 @@ import { RIDE_TILE } from "@/lib/ride/geo";
 import { TREE } from "@/lib/ride/format";
 import { dress, type Forest } from "./forest";
 import { LEAF_LAYER } from "./layers";
-import { NOISE } from "./shader";
 
 const F = 8, WAKE = 16, CELL = 20, CN = RIDE_TILE / CELL;
 interface Pile { x0: number; z0: number; f: Float32Array; u: Uint32Array; /** first item of every cell, drifts then loose */ drift: Uint32Array; loose: Uint32Array }
@@ -101,19 +100,21 @@ export function createLitter(ctx: RideCtx, forest: Forest): Litter {
   const sg = new THREE.InstancedBufferGeometry(), drift = { value: new THREE.Vector3() }, camR = { value: new THREE.Vector3() }, camU = { value: new THREE.Vector3() };
   sg.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); sg.setIndex([0, 1, 2, 0, 2, 3]);
   sg.setAttribute("iRnd", new THREE.InstancedBufferAttribute(rnd, 4)); sg.instanceCount = 0;
-  const sm = new THREE.MeshStandardMaterial({ color: 0xf2f5fa, roughness: 1, side: THREE.DoubleSide });
+  const sm = new THREE.MeshStandardMaterial({ color: 0xf2f5fa, roughness: 1, side: THREE.DoubleSide, transparent: true, depthWrite: false });
   sm.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uDrift: drift, uEye: eye, uTime: ctx.light.time, uR: camR, uU: camU });
     s.vertexShader = s.vertexShader.replace("#include <common>", /* glsl */ `#include <common>
-      attribute vec4 iRnd; uniform vec3 uDrift; uniform vec3 uEye; uniform float uTime; uniform vec3 uR; uniform vec3 uU; varying vec2 vQ;
+      attribute vec4 iRnd; uniform vec3 uDrift; uniform vec3 uEye; uniform float uTime; uniform vec3 uR; uniform vec3 uU; varying vec2 vQ; varying float vSoft;
       vec3 flake() {
         vec3 B = vec3(${BOX.map((v) => v.toFixed(1)).join(", ")}), p = iRnd.xyz * B + uDrift * (0.8 + 0.4 * iRnd.w);
         p += vec3(sin(uTime * 1.1 + iRnd.w * 40.0), 0.0, cos(uTime * 0.9 + iRnd.x * 40.0)) * 0.25;
         p = mod(p - uEye, B) - B * 0.5; vQ = position.xy;
-        float d = length(p), s = (0.006 + 0.008 * iRnd.w * iRnd.w + 0.0009 * d) * smoothstep(B.x * 0.5, B.x * 0.4, d) * smoothstep(0.25, 0.7, d);
+        float d = length(p), s = (0.0065 + 0.009 * iRnd.w * iRnd.w + 0.0011 * d) * smoothstep(B.x * 0.5, B.x * 0.4, d);
+        // out of focus right in front of the eye: larger, and fainter by as much
+        float blur = 0.012 * smoothstep(1.6, 0.4, d); vSoft = 0.85 * (s * s) / ((s + blur) * (s + blur)) * smoothstep(0.3, 0.8, d); s += blur;
         return uEye + p + (uR * position.x + uU * position.y) * s;
       }`).replace("#include <begin_vertex>", "vec3 transformed = flake();").replace("#include <beginnormal_vertex>", "vec3 objectNormal = vec3(0.0, 1.0, 0.0);");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec2 vQ;\n${NOISE}`).replace("#include <map_fragment>", "if (dot(vQ, vQ) > 1.0 || ign(gl_FragCoord.xy) < 0.3) discard;")
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vQ; varying float vSoft;").replace("#include <map_fragment>", "float fq = 1.0 - dot(vQ, vQ); if (fq <= 0.0) discard; diffuseColor.a = vSoft * fq * (2.0 - fq);")
       .replace("#include <normal_fragment_begin>", "vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); vec3 nonPerturbedNormal = normal; float faceDirection = 1.0;");
   };
   sm.customProgramCacheKey = () => "tree-snowflake";

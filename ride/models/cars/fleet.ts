@@ -95,6 +95,9 @@ vec3 carColor() {
       float chrome = fix * smoothstep(0.2, 0.3, low) * (1.0 - smoothstep(0.42, 0.5, top)) * (1.0 - smoothstep(0.03, 0.06, top - low));
       carMetal = chrome * 0.9; carRough = mix(carRough, 0.28, chrome);
     }
+    // the posts between the windows are lacquered, not rubber: they read as one dark band with the glass
+    float post = fix * (1.0 - smoothstep(0.012, 0.03, top)) * smoothstep(0.98, 1.08, p.y) * step(n.y, 0.5);
+    col *= 1.0 - 0.6 * post; carRough = mix(carRough, 0.09, post); carGlass = max(carGlass, 0.6 * post);
     if (carGlass > 0.0) { carRough = mix(carRough, 0.055, carGlass); }
     // dirt thrown up from the road
     float mud = (1.0 - smoothstep(0.25, 0.85, p.y + 0.2 * cN2(p.zy * 6.0))) * uMood.w * (0.5 + 0.5 * cN2(p.zx * 3.0 + vCar.w * 40.0));

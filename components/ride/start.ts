@@ -71,16 +71,26 @@ export function bootRide(box: HTMLElement): () => void {
     canvas.className = "rd-canvas";
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", "The ride: Montréal in 3D, seen from a BIXI");
-    if (!document.createElement("canvas").getContext("webgl2")) { rideUI.setState({ failed: "webgl2" }); return; }
+    const probe = document.createElement("canvas").getContext("webgl2");
+    if (!probe) { rideUI.setState({ failed: "webgl2" }); return; }
+    // browsers keep only a few contexts alive: give this one back at once
+    probe.getExtension("WEBGL_lose_context")?.loseContext();
     const unsave = persistRide();
     let ride: RideHandle | undefined;
+    /** a message for the ride: held until the first screen is left, or its time runs out behind it */
+    const tell = (text: string) => {
+      const show = () => rideUI.setState({ toast: { text, at: performance.now() + 1500 } });
+      if (runtime.getState().started) { show(); return; }
+      const un = runtime.subscribe((r) => { if (r.started || off) { un(); if (!off) show(); } });
+    };
     const lost = (e: Event) => { e.preventDefault(); if (!off) rideUI.setState({ failed: "lost" }); };
     canvas.addEventListener("webglcontextlost", lost);
     box.append(canvas);
     stop = () => {
       canvas.removeEventListener("webglcontextlost", lost);
       ride?.dispose();
-      ride?.ctx.renderer.forceContextLoss?.();
+      // also when the start failed half way and there is no ride to ask
+      canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
       unsave();
       canvas.remove();
       reset();
@@ -99,9 +109,9 @@ export function bootRide(box: HTMLElement): () => void {
       // behind the first screen the camera waits over the city; Start brings it down to the saddle
       if (!q.get("trip") && !q.get("perf")) ride.ctx.get<Partial<MapModule>>("map")?.intro?.();
       runtime.setState({ ride });
-      if (place.note) rideUI.setState({ toast: { text: place.note, at: performance.now() + 1500 } });
+      if (place.note) tell(place.note);
       const trip = q.get("trip");
-      if (trip && (await ride.ctx.get<Partial<TripsApi>>("trips")?.start?.(trip)) === false && !off) rideUI.setState({ toast: { text: "That trip could not be found.", at: performance.now() + 1500 } });
+      if (trip && (await ride.ctx.get<Partial<TripsApi>>("trips")?.start?.(trip)) === false && !off) tell("That trip could not be found.");
     } catch (e) {
       console.error("ride", e);
       if (!off) rideUI.setState({ failed: e instanceof Error ? e.message : String(e) });

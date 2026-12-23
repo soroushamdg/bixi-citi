@@ -18,6 +18,8 @@ export function guessLevel(gpu: string): Quality["level"] {
   return "standard";
 }
 export function qualityFor(pick: Settings["picture"], gpu: string): Quality {
-  const p = P[pick === "auto" ? guessLevel(gpu) : pick];
-  return { ...p, dpr: Math.min(p.dpr, Math.max(0.75, devicePixelRatio || 1)), mobile: matchMedia("(pointer: coarse)").matches };
+  const mobile = matchMedia("(pointer: coarse)").matches, guess = guessLevel(gpu);
+  // Safari calls every chip "Apple GPU", a phone's like a Mac's
+  const p = P[pick === "auto" ? (mobile && guess === "high" ? "standard" : guess) : pick];
+  return { ...p, dpr: Math.min(p.dpr, Math.max(0.75, devicePixelRatio || 1)), mobile };
 }

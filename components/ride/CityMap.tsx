@@ -32,7 +32,7 @@ function Labels({ choose }: { choose: (key: string) => void }) {
     return () => cancelAnimationFrame(raf);
   }, []);
   // the same places are in the list, in reading order: these stay out of the tab order
-  return <div ref={box} className="rd-labels" aria-hidden="true">{set.map((l) => <button key={l.key} type="button" tabIndex={-1} data-on={l.on} onClick={() => choose(l.key)}><span>{l.name}</span></button>)}</div>;
+  return <div ref={box} className="rd-labels" aria-hidden="true" onWheel={(e) => { runtime.getState().ride?.ctx.canvas.dispatchEvent(new WheelEvent("wheel", e.nativeEvent)); }}>{set.map((l) => <button key={l.key} type="button" tabIndex={-1} data-on={l.on} onClick={() => choose(l.key)}><span>{l.name}</span></button>)}</div>;
 }
 
 export default function CityMap() {

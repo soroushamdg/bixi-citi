@@ -16,6 +16,7 @@ import { marks } from "./street/marks";
 import { m, Plan } from "./street/plan";
 import { fill } from "./street/raster";
 import { findRamps, kerbs, plates, shade, surfaces } from "./street/surfaces";
+import { winter } from "./street/winter";
 import { yards } from "./street/yards";
 
 /** LOD 0 plan of the tile being built, for the props builder that runs right after */
@@ -49,6 +50,7 @@ export const ground: Builder = (b) => {
   covers(P, w, rng, holes);
   marks(P, w);
   if (b.season === "autumn") leaves(P, w, rng);
+  if (b.season === "winter") winter(P, w);
   water(b, P, w);
   under(P, w);
   skirt(w, P.D);

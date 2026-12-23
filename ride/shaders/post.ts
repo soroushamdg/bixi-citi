@@ -21,7 +21,6 @@ export const AO_FRAG = /* glsl */ `
 varying vec2 vUv;
 ${DEPTH}
 uniform vec2 uPx; // one pixel of this target in uv
-uniform float uFrame;
 void main() {
   vec3 p = viewPos(vUv);
   if (-p.z > 90.0) { gl_FragColor = vec4(1.0, 1.0, 0.0, 1.0); return; }
@@ -70,7 +69,8 @@ export const DOWN_FRAG = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D tSrc; uniform vec2 uPx, uScale; uniform float uFirst, uExposure;
 vec3 s(vec2 o) {
-  vec3 c = min(textureLod(tSrc, (vUv * uScale) + o * uPx, 0.0).rgb, vec3(400.0));
+  // clamped from below too: one broken pixel must not spread over the picture
+  vec3 c = min(max(textureLod(tSrc, (vUv * uScale) + o * uPx, 0.0).rgb, vec3(0.0)), vec3(400.0));
   if (uFirst > 0.5) { c *= uExposure; float l = max(c.r, max(c.g, c.b)); c *= smoothstep(0.85, 2.6, l); c /= 1.0 + 0.12 * l; }
   return c;
 }
